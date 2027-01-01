@@ -1,5 +1,5 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
+import { Link, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
@@ -64,10 +64,10 @@ export default function ImportHistory() {
         <s-section heading={t("history.scheduled")}>
           <div className="ss-grid">
             {data.autoSuppliers.map((supplier) => (
-              <a
+              <Link
                 key={supplier.id}
                 className="ss-card ss-card-link"
-                href={`/app/suppliers/${supplier.id}`}
+                to={`/app/suppliers/${supplier.id}`}
               >
                 <h3 className="ss-card-title">{supplier.name}</h3>
                 <p className="ss-card-text">
@@ -80,7 +80,7 @@ export default function ImportHistory() {
                 {supplier.lastFeedError ? (
                   <s-text tone="critical">{supplier.lastFeedError}</s-text>
                 ) : null}
-              </a>
+              </Link>
             ))}
           </div>
           <s-paragraph color="subdued">{t("history.scheduleNote")}</s-paragraph>

@@ -1,5 +1,5 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
+import { Link, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
@@ -102,18 +102,19 @@ export default function Index() {
 
       <s-section heading={t("home.quickTitle")}>
         <div className="ss-grid">
-          <a className="ss-card ss-card-link" href="/app/import">
+          <Link className="ss-card ss-card-link" to="/app/import">
             <h3 className="ss-card-title">{t("home.quickImportTitle")}</h3>
             <p className="ss-card-text">{t("home.quickImportBody")}</p>
-          </a>
-          <a className="ss-card ss-card-link" href="/app/suppliers">
+          </Link>
+          <Link className="ss-card ss-card-link" to="/app/suppliers">
             <h3 className="ss-card-title">{t("home.quickSuppliersTitle")}</h3>
             <p className="ss-card-text">{t("home.quickSuppliersBody")}</p>
-          </a>
+          </Link>
           {data.category ? (
             <a
               className="ss-card ss-card-link"
               href={`/templates/${data.category}`}
+              download
             >
               <h3 className="ss-card-title">{t("home.quickTemplateTitle")}</h3>
               <p className="ss-card-text">
@@ -188,13 +189,13 @@ export default function Index() {
             </div>
             {data.hasModel ? (
               <div className="ss-inline-actions">
-                <a className="ss-link-button" href={`/templates/${data.category}`}>
+                <a className="ss-link-button" href={`/templates/${data.category}`} download>
                   {t("verticals.template")}
                 </a>
                 {data.onboardingDone ? null : (
-                  <a className="ss-link-button ss-link-button-light" href="/app/setup">
+                  <Link className="ss-link-button ss-link-button-light" to="/app/setup">
                     {t("home.setupCta")}
-                  </a>
+                  </Link>
                 )}
               </div>
             ) : null}

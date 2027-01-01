@@ -4,7 +4,7 @@ import type {
   HeadersFunction,
   LoaderFunctionArgs,
 } from "react-router";
-import { useFetcher, useLoaderData } from "react-router";
+import { Link, useFetcher, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import { CATEGORY_PRESETS, buildProductModel } from "../models/category-presets";
@@ -456,12 +456,12 @@ function StepFields({
             })}
           </p>
           <div className="ss-inline-actions">
-            <a className="ss-link-button" href={`/templates/${data.model.category}`}>
+            <a className="ss-link-button" href={`/templates/${data.model.category}`} download>
               {t("setup.template")}
             </a>
-            <a className="ss-link-button ss-link-button-light" href="/app/import">
+            <Link className="ss-link-button ss-link-button-light" to="/app/import">
               {t("setup.importCatalog")}
-            </a>
+            </Link>
           </div>
         </div>
       ) : (

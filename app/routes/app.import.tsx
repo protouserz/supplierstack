@@ -90,7 +90,7 @@ export default function ImportCatalog() {
             <span className="ss-hero-eyebrow">{t("import.templateTitle", { category: categoryLabel })}</span>
             <p className="ss-hero-text">{t("import.templateBody", { category: categoryLabel })}</p>
             <div className="ss-inline-actions" style={{ marginTop: 10 }}>
-              <a className="ss-link-button ss-link-button-light" href={`/templates/${data.category}`}>
+              <a className="ss-link-button ss-link-button-light" href={`/templates/${data.category}`} download>
                 {t("import.templateLink")}
               </a>
             </div>
