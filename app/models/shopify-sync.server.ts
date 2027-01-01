@@ -356,6 +356,7 @@ async function updateVariantPricesAndStock(
 ): Promise<{ error?: string; warnings: string[] }> {
   const warnings: string[] = [];
   const variants: Record<string, unknown>[] = [];
+  const quantityByVariantId = new Map<string, number>();
   for (const variant of product.variants) {
     const id = context.variantIds.get(variant.matchKey);
     if (!id) {
@@ -375,12 +376,7 @@ async function updateVariantPricesAndStock(
         : variant.inventoryQuantity;
     if (context.trackInventory && context.locationId && inventoryQuantity != null) {
       input.inventoryItem = { tracked: true };
-      input.inventoryQuantities = [
-        {
-          locationId: context.locationId,
-          availableQuantity: inventoryQuantity,
-        },
-      ];
+      quantityByVariantId.set(id, inventoryQuantity);
     }
     variants.push(input);
   }
@@ -398,6 +394,9 @@ async function updateVariantPricesAndStock(
             id
             price
             compareAtPrice
+            inventoryItem {
+              id
+            }
           }
           userErrors {
             field
@@ -414,6 +413,55 @@ async function updateVariantPricesAndStock(
   ];
   if (messages.length > 0) {
     return { error: messages[0], warnings };
+  }
+
+  if (context.trackInventory && context.locationId && quantityByVariantId.size > 0) {
+    const updatedVariants = readNested(json, ["data", "productVariantsBulkUpdate", "productVariants"]);
+    const quantities: Record<string, unknown>[] = [];
+    if (Array.isArray(updatedVariants)) {
+      for (const updated of updatedVariants) {
+        if (!updated || typeof updated !== "object") continue;
+        const variantId = (updated as { id?: unknown }).id;
+        if (typeof variantId !== "string" || !quantityByVariantId.has(variantId)) continue;
+        const inventoryItemId = readNested(updated, ["inventoryItem", "id"]);
+        if (typeof inventoryItemId !== "string") continue;
+        quantities.push({
+          inventoryItemId,
+          locationId: context.locationId,
+          quantity: quantityByVariantId.get(variantId),
+          changeFromQuantity: null,
+        });
+      }
+    }
+    if (quantities.length > 0) {
+      const stock = await adminGraphql(
+        admin,
+        `#graphql
+          mutation SupplierstackSetQuantities($input: InventorySetQuantitiesInput!) {
+            inventorySetQuantities(input: $input) {
+              userErrors {
+                field
+                message
+              }
+            }
+          }`,
+        {
+          input: {
+            name: "available",
+            reason: "correction",
+            quantities,
+          },
+        },
+      );
+      const stockMessages = [
+        ...(stock.error ? [stock.error] : []),
+        ...readGraphqlErrors(stock.json),
+        ...readMutationUserErrors(stock.json, "inventorySetQuantities"),
+      ];
+      if (stockMessages.length > 0) {
+        return { error: stockMessages[0], warnings };
+      }
+    }
   }
   return { warnings };
 }
