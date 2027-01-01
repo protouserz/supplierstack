@@ -1,0 +1,4 @@
+title,supplier_sku,upc,retail,cost,msrp,style,size,flavor,quantity,species,life_stage
+Chicken Dog Food,PET-CHK-5,012345678905,24.99,12.50,29.99,Chicken Dog Food,5 lb,Chicken,40,Dog,Adult
+Chicken Dog Food,PET-CHK-15,012345678912,54.99,28.00,59.99,Chicken Dog Food,15 lb,Chicken,12,Dog,Adult
+Nail Trim Scissors,PET-NAIL,012345678929,9.50,4.00,9.50,,,,100,Dog,All

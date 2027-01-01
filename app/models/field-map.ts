@@ -1,0 +1,371 @@
+import type {
+  CanonicalRow,
+  FieldMap,
+  InventoryMode,
+  Pricing,
+  ProductModelDefinition,
+  RawCatalogRow,
+} from "./catalog.types";
+
+const BASE_ALIASES: Record<string, string[]> = {
+  title: ["pid", "title", "name", "product name", "item description", "description", "short description"],
+  vendor: ["n1 supplier", "vendor", "supplier", "brand", "manufacturer"],
+  sku: [
+    "lin vn",
+    "sku",
+    "supplier sku",
+    "vendor sku",
+    "item number",
+    "item",
+    "mpn",
+    "part number",
+    "manufacturer part number",
+    "seller sku",
+    "id",
+    "product id",
+    "item id",
+    "supplier id",
+  ],
+  barcode: [
+    "lin up",
+    "lin en",
+    "lin uk",
+    "barcode",
+    "upc",
+    "gtin",
+    "ean",
+    "ean 13",
+    "ean13",
+    "upc a",
+    "gtin 13",
+    "gtin 14",
+    "gtin14",
+  ],
+  retail: ["ctp res", "price", "retail", "retail price", "res", "list price", "sell price", "unit price"],
+  cost: ["ctp inv", "cost", "wholesale", "invoice", "unit cost", "dealer cost", "net price", "wholesale price"],
+  map: ["ctp msr", "map", "msrp", "msr", "compare at", "compare at price", "manufacturer suggested retail price"],
+  inventoryQuantity: [
+    "qty",
+    "quantity",
+    "inventory",
+    "on hand",
+    "available",
+    "stock",
+    "stock qty",
+    "inventory quantity",
+    "available quantity",
+    "atp",
+    "qty 33",
+    "qty 17",
+  ],
+  parentKey: [
+    "ref pg",
+    "parent",
+    "style",
+    "style code",
+    "style number",
+    "group",
+    "group id",
+    "parent sku",
+    "parent id",
+    "product group",
+  ],
+  descriptionHtml: [
+    "description",
+    "desc",
+    "long description",
+    "product description",
+    "description html",
+    "body html",
+    "body",
+    "full description",
+    "extended description",
+  ],
+  productType: ["product type", "type", "category", "product category", "department"],
+  tags: ["tags", "tag", "keywords", "search terms"],
+  imageUrl: [
+    "image url",
+    "imageurl",
+    "image",
+    "image link",
+    "images",
+    "image urls",
+    "img",
+    "img url",
+    "photo",
+    "photo url",
+    "picture",
+    "picture url",
+    "main image",
+    "primary image",
+    "image 1",
+    "image url 1",
+    "alternate image",
+    "additional images",
+  ],
+};
+
+export function fieldMapFromForm(form: FormData): FieldMap {
+  const map: FieldMap = {};
+  for (const [key, value] of form.entries()) {
+    if (!key.startsWith("map.")) continue;
+    map[key.slice(4)] = String(value);
+  }
+  return map;
+}
+
+export function proposeFieldMap(
+  sourceKeys: string[],
+  model: ProductModelDefinition,
+): FieldMap {
+  const hasVendorNumber = sourceKeys.some((key) => normalize(key) === "lin vn");
+  const aliases = new Map<string, Set<string>>();
+  for (const [target, names] of Object.entries(BASE_ALIASES)) {
+    aliases.set(target, new Set(names));
+  }
+  const skuAliases = aliases.get("sku") ?? new Set<string>();
+  const parentAliases = aliases.get("parentKey") ?? new Set<string>();
+  if (hasVendorNumber) parentAliases.add("lin sk");
+  else skuAliases.add("lin sk");
+  aliases.set("sku", skuAliases);
+  aliases.set("parentKey", parentAliases);
+
+  // Map every image-like column (image_1, image_2, image 3...) to imageUrl.
+  for (const key of sourceKeys) {
+    const normalized = normalize(key);
+    if (/^(image|img|photo|picture)( url)? ?\d+$/.test(normalized)) {
+      aliases.get("imageUrl")?.add(normalized);
+    }
+  }
+
+  for (const axis of model.axes) {
+    const names = [
+      normalize(axis.key),
+      normalize(axis.label),
+      `ref ${normalize(axis.key)}`,
+      `ref ${normalize(axis.label)}`,
+    ];
+    if (axis.key === "size") names.push("po4 size");
+    if (axis.key === "pack_quantity") {
+      names.push("po4 pack", "pack quantity", "pack qty");
+    }
+    aliases.set(`axis:${axis.key}`, new Set(names));
+  }
+  for (const metafield of model.metafields) {
+    aliases.set(
+      `metafield:${metafield.key}`,
+      new Set([
+        normalize(metafield.key),
+        normalize(metafield.name),
+        `ref ${normalize(metafield.key)}`,
+        `ref ${normalize(metafield.name)}`,
+      ]),
+    );
+  }
+
+  const used = new Set<string>();
+  const proposed: FieldMap = {};
+  const targets = [
+    "title",
+    "sku",
+    "barcode",
+    "retail",
+    "cost",
+    "map",
+    "parentKey",
+    "inventoryQuantity",
+    "vendor",
+    "descriptionHtml",
+    "productType",
+    "tags",
+    ...model.axes.map((axis) => `axis:${axis.key}`),
+    ...model.metafields.map((metafield) => `metafield:${metafield.key}`),
+  ];
+
+  for (const target of targets) {
+    const names = aliases.get(target);
+    if (!names) continue;
+    let match: string | undefined;
+    for (const name of names) {
+      match = sourceKeys.find(
+        (key) => !used.has(key) && normalize(key) === name,
+      );
+      if (match) break;
+    }
+    if (!match) continue;
+    proposed[match] = target;
+    used.add(match);
+  }
+
+  // imageUrl is multi-valued: map every matching column.
+  const imageNames = aliases.get("imageUrl") ?? new Set<string>();
+  for (const key of sourceKeys) {
+    if (used.has(key)) continue;
+    if (imageNames.has(normalize(key))) {
+      proposed[key] = "imageUrl";
+      used.add(key);
+    }
+  }
+
+  for (const key of sourceKeys) {
+    if (!proposed[key]) proposed[key] = "";
+  }
+  return proposed;
+}
+
+export function mergeFieldMap(
+  saved: FieldMap,
+  proposed: FieldMap,
+  sourceKeys: string[],
+): FieldMap {
+  const merged: FieldMap = {};
+  for (const key of sourceKeys) {
+    merged[key] = saved[key] || proposed[key] || "";
+  }
+  return merged;
+}
+
+export function mapRawRow(
+  raw: RawCatalogRow,
+  fieldMap: FieldMap,
+  pricing: Pricing,
+  inventoryMode: InventoryMode,
+): { row?: CanonicalRow; error?: string; warnings?: string[] } {
+  const buckets: Record<string, string> = {};
+  const imageCells: string[] = [];
+  for (const [source, target] of Object.entries(fieldMap)) {
+    if (!target) continue;
+    const value = raw.values[source]?.trim();
+    if (!value) continue;
+    if (target === "imageUrl") {
+      imageCells.push(value);
+      continue;
+    }
+    if (buckets[target]) continue;
+    buckets[target] = value;
+  }
+
+  const title = buckets.title || "";
+  if (!title) return { error: "A row is missing a title." };
+
+  const priced = resolvePrice({
+    ...pricing,
+    retail: buckets.retail || "",
+    cost: buckets.cost || "",
+    map: buckets.map || "",
+  });
+  if (!priced.price) return { error: `No price for ${title}.` };
+
+  const options: Record<string, string> = {};
+  const metafields: Record<string, string> = {};
+  for (const [target, value] of Object.entries(buckets)) {
+    if (target.startsWith("axis:")) options[target.slice(5)] = value;
+    if (target.startsWith("metafield:")) metafields[target.slice(10)] = value;
+  }
+
+  const warnings: string[] = [];
+  const imageUrls = parseImageUrls(imageCells);
+  const invalidImages = imageCells
+    .flatMap((cell) => cell.split(/[\s,;|]+/))
+    .map((value) => value.trim())
+    .filter((value) => value && !/^https?:\/\//i.test(value));
+  if (invalidImages.length > 0) {
+    warnings.push(`${title}: ignored ${invalidImages.length} image link(s) that are not http(s) URLs.`);
+  }
+
+  return {
+    row: {
+      title,
+      vendor: buckets.vendor || "",
+      sku: buckets.sku || "",
+      barcode: buckets.barcode || "",
+      price: priced.price,
+      compareAtPrice: priced.compareAtPrice,
+      inventoryQuantity: readQuantity(buckets.inventoryQuantity, inventoryMode),
+      parentKey: buckets.parentKey || "",
+      options,
+      metafields,
+      descriptionHtml: buckets.descriptionHtml || "",
+      productType: buckets.productType || "",
+      tags: buckets.tags || "",
+      imageUrls,
+    },
+    warnings: warnings.length > 0 ? warnings : undefined,
+  };
+}
+
+export function parseImageUrls(cells: string[]): string[] {
+  const seen = new Set<string>();
+  const urls: string[] = [];
+  for (const cell of cells) {
+    for (const raw of cell.split(/[\s,;|]+/)) {
+      const url = raw.trim();
+      if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) continue;
+      seen.add(url);
+      urls.push(url);
+    }
+  }
+  return urls;
+}
+
+export function resolvePrice(
+  input: Pricing & { retail: string; cost: string; map: string },
+): { price: string | null; compareAtPrice: string | null } {
+  const retail = parseMoney(input.retail);
+  const cost = parseMoney(input.cost);
+  const map = parseMoney(input.map);
+  const format = (amount: number) => amount.toFixed(2);
+
+  if (input.priceSource === "cost_plus") {
+    if (cost == null) return { price: null, compareAtPrice: null };
+    const price = cost * (1 + (input.markupPercent ?? 0) / 100);
+    return {
+      price: format(price),
+      compareAtPrice:
+        retail != null && format(retail) !== format(price) ? format(retail) : null,
+    };
+  }
+
+  if (input.priceSource === "map") {
+    const price = map ?? retail;
+    if (price == null) return { price: null, compareAtPrice: null };
+    return {
+      price: format(price),
+      compareAtPrice:
+        retail != null && map != null && format(retail) !== format(map)
+          ? format(retail)
+          : null,
+    };
+  }
+
+  if (retail == null) return { price: null, compareAtPrice: null };
+  return {
+    price: format(retail),
+    compareAtPrice: map != null && map > retail ? format(map) : null,
+  };
+}
+
+function readQuantity(value: string | undefined, inventoryMode: InventoryMode) {
+  if (inventoryMode !== "import" || !value) return null;
+  const quantity = parseMoney(value);
+  if (quantity == null) return null;
+  return Math.trunc(quantity);
+}
+
+export function parseMoney(value: string) {
+  const cleaned = value.replace(/,/g, "").trim();
+  if (!cleaned) return null;
+  const match = cleaned.match(/-?\d+(?:\.\d+)?/);
+  if (!match) return null;
+  const amount = Number(match[0]);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+function normalize(value: string) {
+  return value
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .replace(/[._/-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}

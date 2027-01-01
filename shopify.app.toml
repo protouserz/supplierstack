@@ -1,0 +1,35 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+name = "SupplierStack"
+client_id = "0adff16452c28003f53a95c5807e2adf"
+application_url = "https://supplierstack.jitechnologysolutions.com"
+embedded = true
+
+[access_scopes]
+# Least privilege: SupplierStack only imports/updates products and variants.
+scopes = "read_products,write_products"
+
+[webhooks]
+api_version = "2026-07"
+
+  [[webhooks.subscriptions]]
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+  uri = "/webhooks/compliance"
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/uninstalled"
+  topics = [ "app/uninstalled" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/scopes_update"
+  topics = [ "app/scopes_update" ]
+
+[auth]
+redirect_urls = [
+  "https://supplierstack.jitechnologysolutions.com/auth/callback",
+  "https://supplierstack.jitechnologysolutions.com/auth/shopify/callback",
+  "https://supplierstack.jitechnologysolutions.com/api/auth/callback",
+]
+
+[build]
+automatically_update_urls_on_dev = true

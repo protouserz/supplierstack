@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
+  refreshToken        String?
+  refreshTokenExpires DateTime?
+
+  @@index([shop])
+}
+
+model ShopProfile {
+  shop                String    @id
+  category            String    @default("")
+  identifier          String    @default("")
+  priceSource         String    @default("")
+  markupPercent       Float?
+  fileType            String    @default("")
+  inventoryMode       String    @default("")
+  shopifyStatus       String    @default("draft")
+  supplierName        String    @default("")
+  customAxis          String    @default("")
+  enabledAxes         Json      @default("[]")
+  onboardingStep      String    @default("category")
+  onboardingDone      Boolean   @default(false)
+  // Competitor-inspired safety rails and matching defaults.
+  adoptExisting       Boolean   @default(true)
+  safetyMinRatio      Float     @default(0.5)
+  safetyMaxChange     Float     @default(0.8)
+  safetyMaxZeroStock  Float     @default(0.5)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  productModel        ProductModel?
+}
+
+model ProductModel {
+  id         String      @id @default(cuid())
+  shop       String      @unique
+  profile    ShopProfile @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  axes       Json
+  fields     Json
+  metafields Json
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+}
+
+model Supplier {
+  id                String           @id @default(cuid())
+  shop              String
+  name              String
+  fileType          String           @default("either")
+  fieldMap          Json             @default("{}")
+  // Per-supplier markup override; falls back to ShopProfile.markupPercent.
+  markupPercent     Float?
+  // Sync policy. full | price_inventory | create_only
+  syncMode          String           @default("full")
+  // Missing-from-feed action. ignore | draft | archive
+  missingAction     String           @default("ignore")
+  missingAfterRuns  Int              @default(2)
+  // Automated URL feed (scheduled pulls).
+  feedUrl           String           @default("")
+  autoSync          Boolean          @default(false)
+  lastAutoSyncAt    DateTime?
+  lastFeedError     String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  imports           CatalogImport[]
+  products          SupplierProduct[]
+
+  @@unique([shop, name])
+  @@index([shop])
+  @@index([autoSync])
+}
+
+model CatalogImport {
+  id                String    @id @default(cuid())
+  shop              String
+  supplierId        String
+  supplier          Supplier  @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  fileName          String
+  format            String
+  source            String    @default("upload")
+  status            String    @default("preview")
+  rowCount          Int       @default(0)
+  productCount      Int       @default(0)
+  createdCount      Int       @default(0)
+  updatedCount      Int       @default(0)
+  unchangedCount    Int       @default(0)
+  skippedCount      Int       @default(0)
+  errorCount        Int       @default(0)
+  errors            Json      @default("[]")
+  warnings          Json      @default("[]")
+  safetyFlags       Json      @default("[]")
+  overrideSafety    Boolean   @default(false)
+  sourceKeys        Json      @default("[]")
+  proposedMap       Json      @default("{}")
+  previewRows       Json      @default("[]")
+  createdProductIds Json      @default("[]")
+  updatedProductIds Json      @default("[]")
+  undoneAt          DateTime?
+  finishedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([shop, supplierId])
+  @@index([shop, createdAt])
+}
+
+model SupplierProduct {
+  id                String            @id @default(cuid())
+  shop              String
+  supplierId        String
+  supplier          Supplier          @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  matchKey          String
+  title             String
+  vendor            String            @default("")
+  descriptionHtml   String            @default("")
+  productType       String            @default("")
+  tags              String            @default("")
+  imageUrls         Json              @default("[]")
+  shopifyProductId  String?
+  syncError         String?
+  lastSyncedAt      DateTime?
+  // Missing-from-feed tracking.
+  feedStatus        String            @default("active")
+  missingRuns       Int               @default(0)
+  autoHidden        Boolean           @default(false)
+  lastSeenImportId  String?
+  syncPending       Boolean           @default(false)
+  createdByImportId String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  variants          SupplierVariant[]
+
+  @@unique([shop, supplierId, matchKey])
+  @@index([shop])
+  @@index([shop, supplierId, feedStatus])
+}
+
+model SupplierVariant {
+  id                String          @id @default(cuid())
+  productId         String
+  product           SupplierProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  matchKey          String
+  sku               String          @default("")
+  barcode           String          @default("")
+  price             String          @default("0.00")
+  compareAtPrice    String?
+  inventoryQuantity Int?
+  optionValues      Json            @default("{}")
+  metafields        Json            @default("{}")
+  shopifyVariantId  String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@unique([productId, matchKey])
+  @@index([barcode])
+  @@index([sku])
+}
