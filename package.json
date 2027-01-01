@@ -63,7 +63,7 @@
     "vite": "^7.3.1",
     "vitest": "^3.2.7",
     "@shopify/app": "^3.58.2",
-    "@shopify/cli": "^4.3.0",
+    "@shopify/cli": "^5.1.0",
     "terser": "^5.49.0"
   },
   "workspaces": {
