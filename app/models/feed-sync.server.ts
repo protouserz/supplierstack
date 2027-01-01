@@ -21,7 +21,8 @@ export async function fetchSupplierFeed(url: string): Promise<{
   }
 
   const headers: Record<string, string> = {
-    accept: "application/xml,text/xml,text/csv,application/edi-x12,text/plain,*/*;q=0.8",
+    accept:
+      "application/json,application/xml,text/xml,text/csv,application/edi-x12,text/plain,*/*;q=0.8",
     "user-agent": "SupplierStack/1.0 (+https://supplierstack.jitechnologysolutions.com)",
   };
   let currentUrl = normalized;
@@ -33,7 +34,7 @@ export async function fetchSupplierFeed(url: string): Promise<{
       headers.authorization = `Basic ${Buffer.from(credentials).toString("base64")}`;
     }
     const pathName = initial.pathname.split("/").filter(Boolean).pop();
-    if (pathName && /\.(csv|xml|edi|txt|x12)$/i.test(pathName)) {
+    if (pathName && /\.(csv|json|xml|edi|txt|x12)$/i.test(pathName)) {
       fileName = decodeURIComponent(pathName);
     }
 
