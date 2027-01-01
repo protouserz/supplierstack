@@ -104,11 +104,38 @@ describe("parseEdifactPricat", () => {
     });
   });
 
-  it("rejects non-PRICAT EDIFACT messages", () => {
+  it("reads EDIFACT INVRPT inventory reports", () => {
+    const invrpt = [
+      "UNA:+.? '",
+      "UNB+UNOA:3+SUPPLIER:14+STORE:14+240101:1200+1'",
+      "UNH+1+INVRPT:D:96A:UN'",
+      "BGM+18+INV001'",
+      "NAD+SU+++Acme Supply'",
+      "LIN+1++PET-CHK-5:SA'",
+      "PIA+1+012345678905:EN'",
+      "IMD+F++:::Chicken Dog Food'",
+      "QTY+47:120'",
+      "QTY+48:5'",
+      "PRI+AAA:24.99'",
+    ].join("\n");
+    const parsed = parseEdifactPricat(invrpt);
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.rows).toHaveLength(1);
+    expect(parsed.rows[0]?.values).toMatchObject({
+      "LIN.SA": "PET-CHK-5",
+      "PIA.EN": "012345678905",
+      "IMD.name": "Chicken Dog Food",
+      "QTY.47": "120",
+      "QTY.48": "5",
+      "PRI.price": "24.99",
+    });
+  });
+
+  it("rejects non-catalog EDIFACT messages", () => {
     const parsed = parseEdifactPricat(
       "UNB+UNOA:3+S+R+240101:1200+1'UNH+1+INVOIC:D:96A:UN'LIN+1++A:SA'",
     );
     expect(parsed.rows).toEqual([]);
-    expect(parsed.errors[0]).toMatch(/PRICAT/);
+    expect(parsed.errors[0]).toMatch(/PRICAT|INVRPT/);
   });
 });

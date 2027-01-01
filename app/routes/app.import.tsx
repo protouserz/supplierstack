@@ -136,7 +136,7 @@ export default function ImportCatalog() {
                   id="catalog-file"
                   type="file"
                   name="file"
-                  accept=".csv,.tsv,.txt,.xml,.json,.jsonl,.ndjson,.xlsx,.xlsm,.edi,.edifact,.x12,.832,.846,.888"
+                  accept=".csv,.tsv,.txt,.xml,.json,.jsonl,.ndjson,.xlsx,.xlsm,.xls,.zip,.edi,.edifact,.x12,.832,.846,.888"
                 />
               </label>
               <label htmlFor="catalog-paste">

@@ -1,7 +1,7 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import type { RawCatalogRow } from "./catalog.types";
 
-const RECORD_TAG = /^(item|items|product|products|sku|skus|variant|variants|record|records|row|rows|offer|offers|entry|entries|part|parts|line|lines|catalog[_-]?item|article|articles)$/i;
+const RECORD_TAG = /^(item|items|product|products|sku|skus|variant|variants|record|records|row|rows|offer|offers|entry|entries|part|parts|line|lines|catalog[_-]?(?:item|line)|catalogue[_-]?(?:item|line)|catalogueline|catalogueitem|trade[_-]?item|product[_-]?(?:data|information)|item[_-]?(?:data|details)|article|articles|listing|listings|price|prices)$/i;
 
 export function parseXmlCatalog(text: string): {
   rows: RawCatalogRow[];
@@ -96,7 +96,7 @@ function findRecords(document: unknown): XmlMap[] {
   const single: XmlMap[] = [];
   const search = (node: unknown, tag: string) => {
     if (!isPlainObject(node)) return;
-    if (RECORD_TAG.test(tag) && hasScalarChild(node)) {
+    if (RECORD_TAG.test(tag) && hasScalarDescendant(node)) {
       single.push(node);
       return;
     }
@@ -114,7 +114,20 @@ function findRecords(document: unknown): XmlMap[] {
 
 function hasScalarChild(node: XmlMap) {
   return Object.entries(node).some(
-    ([key, value]) => !isPlainObject(value) && !Array.isArray(value),
+    ([key, value]) =>
+      !key.startsWith("@") && key !== "#text" && !isPlainObject(value) && !Array.isArray(value),
+  );
+}
+
+function hasScalarDescendant(node: unknown): boolean {
+  if (node == null) return false;
+  if (Array.isArray(node)) return node.some((entry) => hasScalarDescendant(entry));
+  if (!isPlainObject(node)) return String(node).trim().length > 0;
+  return Object.entries(node).some(
+    ([key, value]) =>
+      key !== "#text" &&
+      ((!key.startsWith("@") && hasScalarDescendant(value)) ||
+        (key.startsWith("@") && String(value ?? "").trim().length > 0)),
   );
 }
 

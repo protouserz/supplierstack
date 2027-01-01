@@ -539,8 +539,9 @@ export function formatLabel(format: string) {
   if (format === "edi832") return "X12 832";
   if (format === "edi846") return "X12 846";
   if (format === "edi888") return "X12 888";
-  if (format === "edifact") return "EDIFACT PRICAT";
-  if (format === "xlsx") return "Excel (XLSX)";
+  if (format === "edifact") return "EDIFACT PRICAT / INVRPT";
+  if (format === "xlsx") return "Excel (XLSX / XML)";
+  if (format === "html") return "HTML table";
   if (format === "jsonl") return "JSON Lines";
   if (format === "xml") return "XML";
   if (format === "json") return "JSON";
@@ -552,13 +553,13 @@ export function supplierFileTypeLabel(supplier: Pick<Supplier, "fileType">) {
   if (supplier.fileType === "edi832") return "X12 832";
   if (supplier.fileType === "edi846") return "X12 846";
   if (supplier.fileType === "edi888") return "X12 888";
-  if (supplier.fileType === "edifact") return "EDIFACT PRICAT";
+  if (supplier.fileType === "edifact") return "EDIFACT PRICAT / INVRPT";
   if (supplier.fileType === "csv") return "CSV / TSV";
-  if (supplier.fileType === "xlsx") return "Excel (XLSX)";
+  if (supplier.fileType === "xlsx") return "Excel (XLSX / XML)";
   if (supplier.fileType === "xml") return "XML";
   if (supplier.fileType === "json") return "JSON";
   if (supplier.fileType === "jsonl") return "JSON Lines";
-  return "Auto (CSV, XLSX, XML, JSON, JSONL, 832, 846, 888, EDIFACT)";
+  return "Auto (CSV, XLSX, XML, HTML, JSON, JSONL, 832, 846, 888, EDIFACT, ZIP)";
 }
 
 export type MappedRow = CanonicalRow;

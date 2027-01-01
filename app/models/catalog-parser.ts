@@ -4,10 +4,16 @@ import { parseCsvCatalog } from "./csv-catalog";
 import { parseEdi832 } from "./edi832";
 import { parseEdi846 } from "./edi846";
 import { parseEdi888 } from "./edi888";
-import { parseEdifactPricat } from "./edifact";
+import { parseEdifactCatalog } from "./edifact";
+import { parseHtmlTableCatalog } from "./html-catalog";
 import { parseJsonCatalog, parseJsonLinesCatalog } from "./json-catalog";
-import { parseXlsxCatalog, isXlsxBytes } from "./xlsx-catalog";
+import {
+  isXlsxWorkbook,
+  parseSpreadsheetMlCatalog,
+  parseXlsxCatalog,
+} from "./xlsx-catalog";
 import { parseXmlCatalog } from "./xml-catalog";
+import { isZipBytes, readZipEntries, readZipEntry } from "./zip";
 
 export type CatalogFormat =
   | "edi832"
@@ -16,13 +22,22 @@ export type CatalogFormat =
   | "edifact"
   | "csv"
   | "xlsx"
+  | "html"
   | "xml"
   | "json"
   | "jsonl";
 
+export type ParsedCatalog = {
+  rows: RawCatalogRow[];
+  errors: string[];
+  sourceKeys: string[];
+  format: CatalogFormat;
+};
+
 const FORMAT_ORDER: CatalogFormat[] = [
   "csv",
   "xlsx",
+  "html",
   "xml",
   "json",
   "jsonl",
@@ -32,13 +47,42 @@ const FORMAT_ORDER: CatalogFormat[] = [
   "edifact",
 ];
 
+const ZIP_FEED_EXTENSIONS = [
+  ".csv",
+  ".tsv",
+  ".txt",
+  ".xlsx",
+  ".xlsm",
+  ".xml",
+  ".json",
+  ".jsonl",
+  ".ndjson",
+  ".edi",
+  ".edifact",
+  ".x12",
+  ".832",
+  ".846",
+  ".888",
+];
+
+function isSpreadsheetMl(text: string) {
+  return /urn:schemas-microsoft-com:office:spreadsheet/i.test(text) &&
+    /<(?:ss:)?Workbook[\s>]/i.test(text);
+}
+
 export function detectCatalogFormat(content: string | Uint8Array): CatalogFormat {
   if (content instanceof Uint8Array) {
-    return isXlsxBytes(content) ? "xlsx" : "csv";
+    return isXlsxWorkbook(content) ? "xlsx" : "csv";
   }
   const trimmed = content.replace(/^\uFEFF/, "").trim();
   if (!trimmed) return "csv";
-  if (trimmed.startsWith("<")) return "xml";
+  if (trimmed.startsWith("<")) {
+    if (isSpreadsheetMl(trimmed)) return "xlsx";
+    if (/<table[\s>]/i.test(trimmed) && /<tr[\s>]/i.test(trimmed)) {
+      return "html";
+    }
+    return "xml";
+  }
   if (
     /^UNA/.test(trimmed) ||
     /^UNB[+:]/.test(trimmed) ||
@@ -79,38 +123,127 @@ function parseAs(
   content: string | Uint8Array,
 ): { rows: RawCatalogRow[]; errors: string[]; sourceKeys: string[] } {
   if (format === "xlsx") {
-    if (!(content instanceof Uint8Array)) {
+    if (content instanceof Uint8Array) {
+      if (isXlsxWorkbook(content)) return parseXlsxCatalog(content);
       return {
         rows: [],
-        errors: ["Excel files must be uploaded as .xlsx workbooks."],
+        errors: ["File is not a valid XLSX workbook."],
         sourceKeys: [],
       };
     }
-    return parseXlsxCatalog(content);
+    if (isSpreadsheetMl(content)) return parseSpreadsheetMlCatalog(content);
+    return parseXlsxCatalog(new Uint8Array());
   }
   const text =
     content instanceof Uint8Array ? new TextDecoder().decode(content) : content;
   if (format === "xml") return parseXmlCatalog(text);
+  if (format === "html") return parseHtmlTableCatalog(text);
   if (format === "json") return parseJsonCatalog(text);
   if (format === "jsonl") return parseJsonLinesCatalog(text);
   if (format === "edi832") return parseEdi832(text);
   if (format === "edi846") return parseEdi846(text);
   if (format === "edi888") return parseEdi888(text);
-  if (format === "edifact") return parseEdifactPricat(text);
+  if (format === "edifact") return parseEdifactCatalog(text);
   return parseCsvCatalog(text);
 }
 
-export function parseCatalog(content: string | Uint8Array, fileType: string) {
+function parseZipCatalog(bytes: Uint8Array, preferred: string): ParsedCatalog {
+  let entries;
+  try {
+    entries = readZipEntries(bytes);
+  } catch (error) {
+    return {
+      rows: [] as RawCatalogRow[],
+      errors: [
+        error instanceof Error
+          ? `Could not read the ZIP archive: ${error.message}`
+          : "Could not read the ZIP archive.",
+      ],
+      sourceKeys: [] as string[],
+      format: "csv" as CatalogFormat,
+    };
+  }
+  const candidates = entries
+    .filter((entry) => !entry.name.endsWith("/"))
+    .filter((entry) => !entry.name.startsWith("__MACOSX/"))
+    .filter((entry) => !entry.name.split("/").pop()?.startsWith("."))
+    .filter((entry) => {
+      const lower = entry.name.toLowerCase();
+      return ZIP_FEED_EXTENSIONS.some((extension) => lower.endsWith(extension));
+    })
+    .sort((a, b) => b.uncompressedSize - a.uncompressedSize);
+
+  if (candidates.length === 0) {
+    return {
+      rows: [] as RawCatalogRow[],
+      errors: [
+        "ZIP archive did not contain a supported catalog file (CSV, XLSX, XML, JSON, JSONL, or EDI).",
+      ],
+      sourceKeys: [] as string[],
+      format: "csv" as CatalogFormat,
+    };
+  }
+
+  const tried: string[] = [];
+  for (const entry of candidates.slice(0, 5)) {
+    let innerBytes: Uint8Array;
+    try {
+      innerBytes = readZipEntry(bytes, entry);
+    } catch (error) {
+      tried.push(
+        error instanceof Error ? error.message : "Could not read a ZIP entry.",
+      );
+      continue;
+    }
+    if (isZipBytes(innerBytes) && !isXlsxWorkbook(innerBytes)) {
+      // Skip nested archives; one level is enough for supplier feeds.
+      continue;
+    }
+    const innerName = entry.name.split("/").pop()?.toLowerCase() || "";
+    const explicitXlsx =
+      innerName.endsWith(".xlsx") || innerName.endsWith(".xlsm");
+    let parsed: ParsedCatalog;
+    if (explicitXlsx) {
+      parsed = isXlsxWorkbook(innerBytes)
+        ? {
+            ...parseXlsxCatalog(innerBytes),
+            errors: [],
+            format: "xlsx" as CatalogFormat,
+          }
+        : parseCatalog(innerBytes, preferred);
+    } else if (preferred !== "either" && preferred !== "xlsx") {
+      parsed = parseCatalog(innerBytes, preferred);
+    } else {
+      parsed = parseCatalog(innerBytes, "either");
+    }
+    if (parsed.rows.length > 0) return parsed;
+    tried.push(parsed.errors[0] || `Could not read ${entry.name}.`);
+  }
+  return {
+    rows: [] as RawCatalogRow[],
+    errors: [
+      tried[0] ||
+        "ZIP archive did not contain a readable catalog file.",
+    ],
+    sourceKeys: [] as string[],
+    format: "csv" as CatalogFormat,
+  };
+}
+
+export function parseCatalog(content: string | Uint8Array, fileType: string): ParsedCatalog {
   const preferred = isFileType(fileType) ? fileType : "either";
 
   if (content instanceof Uint8Array) {
-    if (isXlsxBytes(content)) {
+    if (isXlsxWorkbook(content)) {
       const parsed = parseXlsxCatalog(content);
       return {
         ...parsed,
         errors: parsed.rows.length > 0 ? [] : parsed.errors,
         format: "xlsx" as CatalogFormat,
       };
+    }
+    if (isZipBytes(content)) {
+      return parseZipCatalog(content, preferred);
     }
     const sample = content.subarray(0, Math.min(content.length, 1024));
     if (sample.includes(0)) {
@@ -129,7 +262,13 @@ export function parseCatalog(content: string | Uint8Array, fileType: string) {
   const detected = detectCatalogFormat(content);
   const order: CatalogFormat[] =
     preferred === "either"
-      ? [detected, ...FORMAT_ORDER.filter((format) => format !== detected)]
+      ? [
+          detected,
+          ...FORMAT_ORDER.filter(
+            (format) =>
+              format !== detected && !(detected !== "csv" && format === "csv"),
+          ),
+        ]
       : [preferred, ...FORMAT_ORDER.filter((format) => format !== preferred)];
 
   const tried: string[] = [];

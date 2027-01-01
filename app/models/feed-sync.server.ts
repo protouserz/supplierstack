@@ -8,7 +8,8 @@ import {
 } from "./catalog-import.server";
 import { processImportBatch, type AdminGraphql } from "./shopify-sync.server";
 import { validatePublicFeedUrl } from "./url-safety";
-import { isXlsxBytes } from "./xlsx-catalog";
+import { isXlsxWorkbook } from "./xlsx-catalog";
+import { isZipBytes } from "./zip";
 
 export async function fetchSupplierFeed(url: string): Promise<{
   text?: string;
@@ -36,7 +37,7 @@ export async function fetchSupplierFeed(url: string): Promise<{
       headers.authorization = `Basic ${Buffer.from(credentials).toString("base64")}`;
     }
     const pathName = initial.pathname.split("/").filter(Boolean).pop();
-    if (pathName && /\.(csv|tsv|json|jsonl|ndjson|xml|xlsx|xlsm|edi|txt|x12)$/i.test(pathName)) {
+    if (pathName && /\.(csv|tsv|json|jsonl|ndjson|xml|xlsx|xlsm|zip|edi|edifact|txt|x12)$/i.test(pathName)) {
       fileName = decodeURIComponent(pathName);
     }
 
@@ -94,13 +95,19 @@ export async function fetchSupplierFeed(url: string): Promise<{
     }
     const contentType = (response.headers.get("content-type") || "").toLowerCase();
     const looksLikeXlsx =
-      isXlsxBytes(buffer) ||
+      isXlsxWorkbook(buffer) ||
       /\.(xlsx|xlsm)$/i.test(fileName) ||
       contentType.includes("spreadsheetml");
     if (looksLikeXlsx) {
       return {
         bytes: buffer,
         fileName: /\.(xlsx|xlsm)$/i.test(fileName) ? fileName : `${fileName}.xlsx`,
+      };
+    }
+    if (isZipBytes(buffer) || /\.zip$/i.test(fileName) || contentType.includes("application/zip")) {
+      return {
+        bytes: buffer,
+        fileName: /\.zip$/i.test(fileName) ? fileName : `${fileName}.zip`,
       };
     }
     const text = new TextDecoder().decode(buffer);

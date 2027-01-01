@@ -121,7 +121,7 @@ function descriptionTexts(elements: EdiElement[]): string[] {
   return values.sort((a, b) => b.length - a.length);
 }
 
-export function parseEdifactPricat(text: string): {
+export function parseEdifactCatalog(text: string): {
   rows: RawCatalogRow[];
   errors: string[];
   sourceKeys: string[];
@@ -138,11 +138,13 @@ export function parseEdifactPricat(text: string): {
   }
 
   const envelope = segments.find((segment) => segment[0]?.[0] === "UNH");
-  const messageType = firstValue(envelope?.[2]);
-  if (messageType && messageType.toUpperCase() !== "PRICAT") {
+  const messageType = firstValue(envelope?.[2]).toUpperCase();
+  if (messageType && messageType !== "PRICAT" && messageType !== "INVRPT") {
     return {
       rows: [],
-      errors: ["EDIFACT message is not a PRICAT catalog."],
+      errors: [
+        "EDIFACT message is not a PRICAT catalog or INVRPT inventory report.",
+      ],
       sourceKeys: [],
     };
   }
@@ -300,7 +302,7 @@ export function parseEdifactPricat(text: string): {
   if (rows.length === 0) {
     return {
       rows: [],
-      errors: ["EDIFACT PRICAT did not contain any line items."],
+      errors: ["EDIFACT PRICAT or INVRPT did not contain any line items."],
       sourceKeys: [],
     };
   }
@@ -312,4 +314,12 @@ export function parseEdifactPricat(text: string): {
     }
   }
   return { rows, errors: [], sourceKeys: [...keys] };
+}
+
+export function parseEdifactPricat(text: string) {
+  return parseEdifactCatalog(text);
+}
+
+export function parseEdifactInventory(text: string) {
+  return parseEdifactCatalog(text);
 }

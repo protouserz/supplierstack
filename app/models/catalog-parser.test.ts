@@ -75,6 +75,104 @@ describe("parseCatalog formats", () => {
     expect(jsonlParsed.rows[1]?.values.title).toBe("Beta");
   });
 
+  it("reads ZIP-wrapped CSV and XLSX feeds and Excel 2003 XML", () => {
+    const zipCsv = new Uint8Array(readFileSync(join(fixtures, "pet-catalog.zip")));
+    const csvParsed = parseCatalog(zipCsv, "either");
+    expect(csvParsed.errors).toEqual([]);
+    expect(csvParsed.format).toBe("csv");
+    expect(csvParsed.rows).toHaveLength(3);
+    expect(csvParsed.rows[0]?.values.title).toBe("Chicken Dog Food");
+
+    const zipXlsx = new Uint8Array(
+      readFileSync(join(fixtures, "pet-catalog-workbook.zip")),
+    );
+    const xlsxParsed = parseCatalog(zipXlsx, "either");
+    expect(xlsxParsed.errors).toEqual([]);
+    expect(xlsxParsed.format).toBe("xlsx");
+    expect(xlsxParsed.rows).toHaveLength(3);
+
+    const spreadsheetMl = readFileSync(
+      join(fixtures, "pet-catalog-spreadsheetml.xml"),
+      "utf8",
+    );
+    const xmlParsed = parseCatalog(spreadsheetMl, "either");
+    expect(xmlParsed.errors).toEqual([]);
+    expect(xmlParsed.format).toBe("xlsx");
+    expect(xmlParsed.rows).toHaveLength(3);
+    expect(xmlParsed.rows[1]?.values).toMatchObject({
+      Title: "Chicken Dog Food",
+      "Supplier SKU": "PET-1001-15",
+      Inventory: "8",
+      Flavor: "Chicken",
+    });
+  });
+
+  it("reads UBL Catalogue and GS1-style XML product records", () => {
+    const ubl = `<?xml version="1.0"?>
+      <Catalogue xmlns="urn:oasis:names:specification:ubl:schema:xsd:Catalogue-2">
+        <CatalogueLine>
+          <ID>LINE-1</ID>
+          <Item><Name>UBL Test Product</Name><SellerItemIdentification><ID>UBL-SKU-1</ID></SellerItemIdentification></Item>
+          <Price><PriceAmount currencyID="USD">19.99</PriceAmount></Price>
+        </CatalogueLine>
+      </Catalogue>`;
+    const ublParsed = parseCatalog(ubl, "either");
+    expect(ublParsed.errors).toEqual([]);
+    expect(ublParsed.format).toBe("xml");
+    expect(ublParsed.rows).toHaveLength(1);
+    expect(ublParsed.rows[0]?.values.Name).toBe("UBL Test Product");
+
+    const gs1 = `<?xml version="1.0"?>
+      <gdsn:CatalogueItem xmlns:gdsn="urn:gs1:gdsn:catalogue_item:xsd:3">
+        <gdsn:TradeItem><gdsn:TradeItemIdentification><gdsn:GTIN>00123456789012</gdsn:GTIN></gdsn:TradeItemIdentification>
+        <gdsn:TradeItemDescriptionInformation><gdsn:Description>GS1 Test Item</gdsn:Description></gdsn:TradeItemDescriptionInformation></gdsn:TradeItem>
+      </gdsn:CatalogueItem>`;
+    const gs1Parsed = parseCatalog(gs1, "either");
+    expect(gs1Parsed.errors).toEqual([]);
+    expect(gs1Parsed.rows).toHaveLength(1);
+    expect(gs1Parsed.rows[0]?.values.Description).toBe("GS1 Test Item");
+  });
+
+  it("auto-maps common Shopify CSV export headers", () => {
+    const shopifyCsv = [
+      "Handle,Title,Body (HTML),Vendor,Type,Tags,Option1 Value,Variant SKU,Variant Barcode,Variant Price,Variant Compare At Price,Cost per item,Variant Inventory Qty,Image Src",
+      "dog-food,Chicken Dog Food,<p>Tasty</p>,NorthPaw,Dog Food,\"food,dog\",5 LB,PET-1001-5,012345678905,24.99,29.99,12.50,15,https://example.com/dog.jpg",
+      "dog-food,Chicken Dog Food,<p>Tasty</p>,NorthPaw,Dog Food,\"food,dog\",15 LB,PET-1001-15,012345678912,54.99,62.99,28.00,8,https://example.com/dog2.jpg",
+    ].join("\n");
+    const parsed = parseCatalog(shopifyCsv, "either");
+    expect(parsed.format).toBe("csv");
+    const model = buildProductModel({
+      category: "pet",
+      enabledAxes: ["size", "flavor"],
+      customAxis: "",
+      identifier: "gtin",
+    });
+    const fieldMap = proposeFieldMap(parsed.sourceKeys, model);
+    expect(fieldMap.Handle).toBe("parentKey");
+    expect(fieldMap["Variant SKU"]).toBe("sku");
+    expect(fieldMap["Variant Barcode"]).toBe("barcode");
+    expect(fieldMap["Variant Price"]).toBe("retail");
+    expect(fieldMap["Variant Compare At Price"]).toBe("map");
+    expect(fieldMap["Cost per item"]).toBe("cost");
+    expect(fieldMap["Variant Inventory Qty"]).toBe("inventoryQuantity");
+    expect(fieldMap["Image Src"]).toBe("imageUrl");
+    expect(fieldMap["Body (HTML)"]).toBe("descriptionHtml");
+  });
+
+  it("reads HTML table exports saved as .xls or .html", () => {
+    const html = `<html><body><table>
+      <tr><th>Product Name</th><th>Item Code</th><th>Retail Price</th><th>Qty Available</th></tr>
+      <tr><td>Organic Catnip &amp; Toy</td><td>CAT-301</td><td>$12.99</td><td>42</td></tr>
+      <tr><td>Rope Tug Toy</td><td>DOG-402</td><td>$8.50</td><td>17</td></tr>
+    </table></body></html>`;
+    const parsed = parseCatalog(html, "either");
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.format).toBe("html");
+    expect(parsed.rows).toHaveLength(2);
+    expect(parsed.rows[0]?.values["Product Name"]).toBe("Organic Catnip & Toy");
+    expect(parsed.rows[1]?.values["Item Code"]).toBe("DOG-402");
+  });
+
   it("prefers the supplier file type and rejects legacy binary Excel files clearly", () => {
     const csv = "Title,SKU,Price\nHat,HAT-1,15";
     expect(parseCatalog(csv, "csv").format).toBe("csv");
