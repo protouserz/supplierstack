@@ -251,7 +251,18 @@ const VERTICALS: {
   },
 ];
 
-const FORMATS = ["CSV", "TSV", "XML", "JSON", "X12 832", "X12 846"];
+const FORMATS = [
+  "CSV",
+  "TSV",
+  "XLSX",
+  "XML",
+  "JSON",
+  "JSON Lines",
+  "X12 832",
+  "X12 846",
+  "X12 888",
+  "EDIFACT PRICAT",
+];
 
 function ConnectForm({ showForm }: { showForm: boolean }) {
   const { t } = useI18n();

@@ -94,10 +94,7 @@ export function parseJsonCatalog(text: string): {
     };
   }
 
-  const rows: RawCatalogRow[] = records.flatMap((record) => {
-    if (!isPlainObject(record)) return [];
-    return expandRecord(record).map((values) => ({ values }));
-  });
+  const rows = rowsFromRecords(records);
   if (rows.length === 0) {
     return {
       rows: [],
@@ -107,6 +104,81 @@ export function parseJsonCatalog(text: string): {
   }
   const sourceKeys = sourceKeysFrom(rows);
   return { rows, errors: [], sourceKeys };
+}
+
+/**
+ * Parses JSON Lines / NDJSON feeds (one JSON product or record per line) as
+ * well as streams of JSON arrays. Variant expansion matches parseJsonCatalog.
+ */
+export function parseJsonLinesCatalog(text: string): {
+  rows: RawCatalogRow[];
+  errors: string[];
+  sourceKeys: string[];
+} {
+  const trimmed = text.replace(/^\uFEFF/, "").trim();
+  if (!trimmed) {
+    return { rows: [], errors: ["Catalog file is empty."], sourceKeys: [] };
+  }
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const records: unknown[] = [];
+  const errors: string[] = [];
+  lines.forEach((line, index) => {
+    try {
+      const parsed = JSON.parse(line) as unknown;
+      if (Array.isArray(parsed)) {
+        records.push(...parsed);
+      } else if (isPlainObject(parsed)) {
+        const wrapperKey = COLLECTION_KEYS.find(
+          (key) =>
+            !PRODUCT_META_KEYS.has(key) &&
+            Array.isArray(parsed[key]) &&
+            (parsed[key] as unknown[]).some((entry) => isPlainObject(entry)),
+        );
+        if (wrapperKey) {
+          records.push(...(parsed[wrapperKey] as unknown[]));
+        } else {
+          records.push(parsed);
+        }
+      }
+    } catch (error) {
+      if (errors.length < 5) {
+        errors.push(
+          `JSON Lines line ${index + 1} is not valid: ${
+            error instanceof Error ? error.message : "invalid JSON"
+          }.`,
+        );
+      }
+    }
+  });
+  if (records.length === 0) {
+    return {
+      rows: [],
+      errors:
+        errors.length > 0
+          ? errors
+          : ["JSON Lines did not contain any product or item records."],
+      sourceKeys: [],
+    };
+  }
+  const rows = rowsFromRecords(records);
+  if (rows.length === 0) {
+    return {
+      rows: [],
+      errors: ["JSON Lines did not contain any product or item records."],
+      sourceKeys: [],
+    };
+  }
+  return { rows, errors: [], sourceKeys: sourceKeysFrom(rows) };
+}
+
+function rowsFromRecords(records: unknown[]): RawCatalogRow[] {
+  return records.flatMap((record) => {
+    if (!isPlainObject(record)) return [];
+    return expandRecord(record).map((values) => ({ values }));
+  });
 }
 
 function expandRecord(record: Record<string, unknown>): Record<string, string>[] {

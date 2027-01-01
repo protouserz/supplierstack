@@ -10,7 +10,18 @@ export type PriceSource = (typeof PRICE_SOURCES)[number];
 export const PRICE_ENDINGS = ["none", "99", "95", "whole"] as const;
 export type PriceEnding = (typeof PRICE_ENDINGS)[number];
 
-export const FILE_TYPES = ["edi832", "edi846", "csv", "xml", "json", "either"] as const;
+export const FILE_TYPES = [
+  "edi832",
+  "edi846",
+  "edi888",
+  "edifact",
+  "csv",
+  "xlsx",
+  "xml",
+  "json",
+  "jsonl",
+  "either",
+] as const;
 export type FileType = (typeof FILE_TYPES)[number];
 
 export const SYNC_MODES = ["full", "price_inventory", "create_only"] as const;

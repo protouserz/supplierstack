@@ -46,18 +46,27 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const supplierId = String(form.get("supplierId") || "");
   const pasted = String(form.get("catalog") || "");
   const file = form.get("file");
-  let text = pasted;
+  let content: string | Uint8Array = pasted;
   let fileName = "pasted-catalog.txt";
   if (file instanceof File && file.size > 0) {
-    text = await file.text();
+    const buffer = new Uint8Array(await file.arrayBuffer());
+    const isXlsxZip =
+      buffer.length >= 4 &&
+      buffer[0] === 0x50 &&
+      buffer[1] === 0x4b &&
+      buffer[2] === 0x03 &&
+      buffer[3] === 0x04;
+    content = isXlsxZip ? buffer : new TextDecoder().decode(buffer);
     fileName = file.name || fileName;
   }
-  if (!text.trim()) return { error: tr("import.errorEmpty") };
+  const isEmpty =
+    typeof content === "string" ? !content.trim() : content.byteLength === 0;
+  if (isEmpty) return { error: tr("import.errorEmpty") };
   const created = await createCatalogPreview({
     shop: session.shop,
     supplierId,
     fileName,
-    text,
+    text: content,
     profile,
     model,
   });
@@ -127,7 +136,7 @@ export default function ImportCatalog() {
                   id="catalog-file"
                   type="file"
                   name="file"
-                  accept=".csv,.tsv,.txt,.xml,.json,.edi,.x12,.832,.846"
+                  accept=".csv,.tsv,.txt,.xml,.json,.jsonl,.ndjson,.xlsx,.xlsm,.edi,.edifact,.x12,.832,.846,.888"
                 />
               </label>
               <label htmlFor="catalog-paste">

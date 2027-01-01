@@ -8,9 +8,11 @@ import {
 } from "./catalog-import.server";
 import { processImportBatch, type AdminGraphql } from "./shopify-sync.server";
 import { validatePublicFeedUrl } from "./url-safety";
+import { isXlsxBytes } from "./xlsx-catalog";
 
 export async function fetchSupplierFeed(url: string): Promise<{
   text?: string;
+  bytes?: Uint8Array;
   fileName?: string;
   error?: string;
 }> {
@@ -34,7 +36,7 @@ export async function fetchSupplierFeed(url: string): Promise<{
       headers.authorization = `Basic ${Buffer.from(credentials).toString("base64")}`;
     }
     const pathName = initial.pathname.split("/").filter(Boolean).pop();
-    if (pathName && /\.(csv|json|xml|edi|txt|x12)$/i.test(pathName)) {
+    if (pathName && /\.(csv|tsv|json|jsonl|ndjson|xml|xlsx|xlsm|edi|txt|x12)$/i.test(pathName)) {
       fileName = decodeURIComponent(pathName);
     }
 
@@ -86,10 +88,22 @@ export async function fetchSupplierFeed(url: string): Promise<{
     if (contentLength > MAX_CATALOG_CHARS) {
       return { error: "Feed file is larger than 15 MB and was not downloaded." };
     }
-    const text = await response.text();
-    if (text.length > MAX_CATALOG_CHARS) {
+    const buffer = new Uint8Array(await response.arrayBuffer());
+    if (buffer.byteLength > MAX_CATALOG_CHARS) {
       return { error: "Feed file is larger than 15 MB and was not imported." };
     }
+    const contentType = (response.headers.get("content-type") || "").toLowerCase();
+    const looksLikeXlsx =
+      isXlsxBytes(buffer) ||
+      /\.(xlsx|xlsm)$/i.test(fileName) ||
+      contentType.includes("spreadsheetml");
+    if (looksLikeXlsx) {
+      return {
+        bytes: buffer,
+        fileName: /\.(xlsx|xlsm)$/i.test(fileName) ? fileName : `${fileName}.xlsx`,
+      };
+    }
+    const text = new TextDecoder().decode(buffer);
     if (!text.trim()) return { error: "Feed file is empty." };
     return { text, fileName };
   } catch (error) {
@@ -108,12 +122,13 @@ export async function pullSupplierFeedPreview(shop: string, supplierId: string) 
     return { error: "Finish setup before pulling a supplier feed." };
   }
   const fetched = await fetchSupplierFeed(supplier.feedUrl);
-  if (fetched.error || !fetched.text) return { error: fetched.error || "Could not download the feed." };
+  const content = fetched.text ?? fetched.bytes;
+  if (fetched.error || !content) return { error: fetched.error || "Could not download the feed." };
   const created = await createCatalogPreview({
     shop,
     supplierId,
     fileName: fetched.fileName || "supplier-feed.txt",
-    text: fetched.text,
+    text: content,
     profile,
     model,
     source: "url",
@@ -225,7 +240,8 @@ export async function runFeedAutomation(options?: {
     }
 
     const fetched = await fetchSupplierFeed(supplier.feedUrl);
-    if (fetched.error || !fetched.text) {
+    const content = fetched.text ?? fetched.bytes;
+    if (fetched.error || !content) {
       const error = fetched.error || "Could not download the feed.";
       await prisma.supplier.update({
         where: { id: supplier.id },
@@ -252,7 +268,7 @@ export async function runFeedAutomation(options?: {
       shop: supplier.shop,
       supplierId: supplier.id,
       fileName: fetched.fileName || "supplier-feed.txt",
-      text: fetched.text,
+      text: content,
       profile,
       model,
       source: "url",

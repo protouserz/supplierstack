@@ -3,7 +3,7 @@ import type {
   HeadersFunction,
   LoaderFunctionArgs,
 } from "react-router";
-import { Form, redirect, useActionData, useLoaderData } from "react-router";
+import { Form, Link, redirect, useActionData, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
@@ -83,10 +83,10 @@ export default function Suppliers() {
         ) : (
           <div className="ss-grid">
             {data.suppliers.map((supplier) => (
-              <a
+              <Link
                 key={supplier.id}
                 className="ss-card ss-card-link"
-                href={`/app/suppliers/${supplier.id}`}
+                to={`/app/suppliers/${supplier.id}`}
               >
                 <h3 className="ss-card-title">{supplier.name}</h3>
                 <div className="ss-pills">
@@ -105,7 +105,7 @@ export default function Suppliers() {
                     <span className="ss-pill ss-pill-medical">{t("suppliers.autoFeed")}</span>
                   ) : null}
                 </div>
-              </a>
+              </Link>
             ))}
           </div>
         )}
@@ -123,10 +123,14 @@ export default function Suppliers() {
             <s-select label={t("suppliers.fileLabel")} name="fileType" value="either">
               <s-option value="either">{t("suppliers.auto")}</s-option>
               <s-option value="csv">{t("suppliers.formatsNote")}</s-option>
+              <s-option value="xlsx">{t("setup.file.xlsx")}</s-option>
               <s-option value="xml">{t("setup.file.xml")}</s-option>
               <s-option value="json">{t("setup.file.json")}</s-option>
+              <s-option value="jsonl">{t("setup.file.jsonl")}</s-option>
               <s-option value="edi832">{t("setup.file.edi832")}</s-option>
               <s-option value="edi846">{t("setup.file.edi846")}</s-option>
+              <s-option value="edi888">{t("setup.file.edi888")}</s-option>
+              <s-option value="edifact">{t("setup.file.edifact")}</s-option>
             </s-select>
             <s-button type="submit" variant="primary">
               {t("suppliers.addButton")}

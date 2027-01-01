@@ -126,7 +126,8 @@ export const en = {
   "formats.title": "Works with the files your suppliers send",
   "formats.subtitle":
     "Format, delimiter, and headers are detected automatically. Files up to 15 MB and 25,000 rows are supported.",
-  "formats.note": "CSV · TSV · XML · JSON · X12 832 price catalog · X12 846 inventory advice",
+  "formats.note":
+    "CSV · TSV · XLSX · XML · JSON · JSON Lines · X12 832 · X12 846 · X12 888 · EDIFACT PRICAT",
 
   "how.title": "Live in three steps",
   "how.subtitle": "No code, no spreadsheets, no duplicate products.",
@@ -276,12 +277,17 @@ export const en = {
   "setup.supplierHint": "Common suppliers for this category. Choose Other to enter a different name.",
   "setup.supplierName": "Supplier name",
   "setup.fileType": "Catalog file",
-  "setup.file.auto": "Auto-detect (CSV, TSV, XML, JSON, 832, 846)",
+  "setup.file.auto":
+    "Auto-detect (CSV, TSV, XLSX, XML, JSON, JSONL, 832, 846, 888, EDIFACT)",
   "setup.file.csv": "CSV / TSV / delimited",
+  "setup.file.xlsx": "Excel workbook (XLSX)",
   "setup.file.xml": "XML catalog",
   "setup.file.json": "JSON feed",
+  "setup.file.jsonl": "JSON Lines / NDJSON",
   "setup.file.edi832": "X12 832 price catalog",
   "setup.file.edi846": "X12 846 inventory advice",
+  "setup.file.edi888": "X12 888 item maintenance",
+  "setup.file.edifact": "EDIFACT PRICAT catalog",
   "setup.inventory": "Inventory",
   "setup.inventory.import": "Import quantity when the file has it",
   "setup.inventory.catalogOnly": "Catalog only",

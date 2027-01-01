@@ -6,7 +6,6 @@ import {
   asRecord,
   asStringArray,
   isCategory,
-  isFileType,
   isIdentifier,
   isInventoryMode,
   isMissingAction,
@@ -18,12 +17,9 @@ import {
   type ProductDraft,
   type ProductModelDefinition,
 } from "./catalog.types";
-import { parseCsvCatalog } from "./csv-catalog";
-import { parseEdi832 } from "./edi832";
-import { parseEdi846 } from "./edi846";
+import { parseCatalog } from "./catalog-parser";
 import { mapRawRow, mergeFieldMap, proposeFieldMap } from "./field-map";
 import { groupCatalogRows } from "./group-products";
-import { parseJsonCatalog } from "./json-catalog";
 import {
   computeImportDiff,
   type ExistingProductSnapshot,
@@ -32,7 +28,6 @@ import {
 } from "./import-diff";
 import type { ProductModel, ShopProfile, Supplier } from "@prisma/client";
 import { applyMissingFromFeed, type AdminGraphql } from "./shopify-sync.server";
-import { parseXmlCatalog } from "./xml-catalog";
 
 export const MAX_CATALOG_CHARS = 15_000_000;
 export const MAX_CATALOG_ROWS = 25_000;
@@ -41,18 +36,24 @@ export async function createCatalogPreview(input: {
   shop: string;
   supplierId: string;
   fileName: string;
-  text: string;
+  text: string | Uint8Array;
   profile: ShopProfile;
   model: ProductModel;
   source?: string;
 }) {
-  if (input.text.length > MAX_CATALOG_CHARS) {
+  const contentLength =
+    typeof input.text === "string" ? input.text.length : input.text.byteLength;
+  if (contentLength > MAX_CATALOG_CHARS) {
     return {
       error:
         "That catalog is larger than 15 MB. Split the feed or use a scheduled URL feed that delivers smaller files.",
     };
   }
-  if (!input.text.trim()) {
+  const isEmpty =
+    typeof input.text === "string"
+      ? !input.text.trim()
+      : input.text.byteLength === 0;
+  if (isEmpty) {
     return { error: "Catalog file is empty." };
   }
   const supplier = await prisma.supplier.findFirst({
@@ -404,57 +405,6 @@ export function modelDefinition(
   };
 }
 
-export function detectCatalogFormat(
-  text: string,
-): "edi832" | "edi846" | "csv" | "xml" | "json" {
-  const trimmed = text.replace(/^\uFEFF/, "").trim();
-  if (!trimmed) return "csv";
-  if (trimmed.startsWith("<")) return "xml";
-  if (trimmed.startsWith("{") || trimmed.startsWith("[")) return "json";
-  if (/^ISA./.test(trimmed) || /\bST\*8(?:32|46)/.test(trimmed) || /\bLIN\*/.test(trimmed)) {
-    if (/\bST\*846\b/.test(trimmed)) return "edi846";
-    if (/\bST\*832\b/.test(trimmed)) return "edi832";
-    if (/\bQTY\*/.test(trimmed) && !/\bCTP\*/.test(trimmed)) return "edi846";
-    return "edi832";
-  }
-  return "csv";
-}
-
-export function parseCatalog(text: string, fileType: string) {
-  const preferred = isFileType(fileType) ? fileType : "either";
-  const detected = detectCatalogFormat(text);
-  const formats = ["csv", "edi832", "edi846", "xml", "json"] as const;
-  const order: (typeof formats)[number][] =
-    preferred === "either"
-      ? [detected, ...formats.filter((format) => format !== detected)]
-      : [preferred, ...formats.filter((format) => format !== preferred)];
-
-  const tried: string[] = [];
-  for (const format of order) {
-    const result =
-      format === "xml"
-        ? parseXmlCatalog(text)
-        : format === "json"
-          ? parseJsonCatalog(text)
-          : format === "edi846"
-            ? parseEdi846(text)
-            : format === "edi832"
-              ? parseEdi832(text)
-              : parseCsvCatalog(text);
-    if (result.rows.length > 0) {
-      return { ...result, errors: [], format };
-    }
-    tried.push(result.errors[0] || `Could not read the file as ${format.toUpperCase()}.`);
-    // Only fall back to other formats when the supplier is set to auto-detect.
-    if (preferred !== "either") break;
-  }
-  return {
-    rows: [] as { values: Record<string, string> }[],
-    errors: [tried[0] || "Could not read that catalog."],
-    sourceKeys: [] as string[],
-    format: order[0] ?? detected,
-  };
-}
 
 async function upsertDrafts(input: {
   shop: string;
@@ -588,6 +538,10 @@ export async function queueRetryFailed(shop: string, importId: string) {
 export function formatLabel(format: string) {
   if (format === "edi832") return "X12 832";
   if (format === "edi846") return "X12 846";
+  if (format === "edi888") return "X12 888";
+  if (format === "edifact") return "EDIFACT PRICAT";
+  if (format === "xlsx") return "Excel (XLSX)";
+  if (format === "jsonl") return "JSON Lines";
   if (format === "xml") return "XML";
   if (format === "json") return "JSON";
   if (format === "csv") return "CSV";
@@ -597,10 +551,14 @@ export function formatLabel(format: string) {
 export function supplierFileTypeLabel(supplier: Pick<Supplier, "fileType">) {
   if (supplier.fileType === "edi832") return "X12 832";
   if (supplier.fileType === "edi846") return "X12 846";
-  if (supplier.fileType === "csv") return "CSV";
+  if (supplier.fileType === "edi888") return "X12 888";
+  if (supplier.fileType === "edifact") return "EDIFACT PRICAT";
+  if (supplier.fileType === "csv") return "CSV / TSV";
+  if (supplier.fileType === "xlsx") return "Excel (XLSX)";
   if (supplier.fileType === "xml") return "XML";
   if (supplier.fileType === "json") return "JSON";
-  return "Auto (CSV, XML, JSON, 832, 846)";
+  if (supplier.fileType === "jsonl") return "JSON Lines";
+  return "Auto (CSV, XLSX, XML, JSON, JSONL, 832, 846, 888, EDIFACT)";
 }
 
 export type MappedRow = CanonicalRow;

@@ -379,10 +379,14 @@ function StepFields({
       <s-select label={t("setup.fileType")} name="fileType" value={data.fileType || "either"}>
         <s-option value="either">{t("setup.file.auto")}</s-option>
         <s-option value="csv">{t("setup.file.csv")}</s-option>
+        <s-option value="xlsx">{t("setup.file.xlsx")}</s-option>
         <s-option value="xml">{t("setup.file.xml")}</s-option>
         <s-option value="json">{t("setup.file.json")}</s-option>
+        <s-option value="jsonl">{t("setup.file.jsonl")}</s-option>
         <s-option value="edi832">{t("setup.file.edi832")}</s-option>
         <s-option value="edi846">{t("setup.file.edi846")}</s-option>
+        <s-option value="edi888">{t("setup.file.edi888")}</s-option>
+        <s-option value="edifact">{t("setup.file.edifact")}</s-option>
       </s-select>
     );
   }
