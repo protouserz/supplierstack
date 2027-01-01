@@ -660,15 +660,26 @@ async function primaryLocationId(admin: AdminGraphql) {
     admin,
     `#graphql
       query SupplierstackPrimaryLocation {
-        locations(first: 1) {
+        locations(first: 10) {
           nodes {
             id
+            isPrimary
+            isActive
           }
         }
       }`,
   );
-  const id = readNested(json, ["data", "locations", "nodes", 0, "id"]);
-  return typeof id === "string" ? id : null;
+  const nodes = readNested(json, ["data", "locations", "nodes"]);
+  if (!Array.isArray(nodes)) return null;
+  const locations = nodes.filter(
+    (node): node is { id: string; isPrimary?: boolean; isActive?: boolean } =>
+      Boolean(node) &&
+      typeof node === "object" &&
+      typeof (node as { id?: unknown }).id === "string",
+  );
+  const primary = locations.find((node) => node.isPrimary && node.isActive !== false);
+  const active = locations.find((node) => node.isActive !== false);
+  return (primary ?? active)?.id ?? null;
 }
 
 export async function updateProductStatus(
