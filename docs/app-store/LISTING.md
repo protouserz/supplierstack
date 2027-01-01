@@ -41,7 +41,7 @@ Import supplier CSV, XLSX, XML, JSON and EDI feeds. Preview diffs, then sync pro
 ```
 SupplierStack turns supplier catalogs into live Shopify products. Upload a file or connect a feed URL, map columns automatically, and review a dry-run diff of new, updated and unchanged items before syncing.
 
-Supports 15 formats including CSV, XLSX, XML, JSON, X12 832/846/888 and EDIFACT, with presets for pet, medical and sports catalogs, scheduled feed syncs, inventory updates, error reports and one-click retries. Free to install.
+Supports 15 formats including CSV, XLSX, XML, JSON, X12 832/846/888 and EDIFACT, with presets for pet, medical and sports catalogs, scheduled feed syncs, inventory updates, error reports and one-click retries.
 ```
 
 **Feature list (max 5, 80 characters each)**
@@ -86,7 +86,7 @@ supplier sync
 **Meta description (max 160 characters)**
 
 ```
-Import supplier CSV, XLSX, XML, JSON and EDI feeds into Shopify. Preview a dry-run diff, sync products, variants and inventory. Free to install.
+Import supplier CSV, XLSX, XML, JSON and EDI feeds into your store. Preview a dry-run diff, sync products, variants and inventory.
 ```
 
 ## Pricing plans
@@ -125,7 +125,7 @@ Alt text:
 - `SupplierStack dashboard with import summary and catalog actions`
 - `SupplierStack setup wizard with pet, medical and sports presets`
 - `SupplierStack supplier feed URL and sync policy settings`
-- `SupplierStack import page supporting CSV, XLSX, XML, JSON and EDI files`
+- `SupplierStack import page for CSV, XLSX, XML, JSON and EDI files`
 - `SupplierStack import history with status and retry controls`
 
 All screenshots are captures of the real app UI running on the dev store. No

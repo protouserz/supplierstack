@@ -175,13 +175,6 @@ def compose(raw_path: Path, out_path: Path, headline: str, body: str, chips: lis
         d.text((x0 + 38, y), chip_item, font=cfont, fill=CHIP)
         y += 44
 
-    d.text(
-        (x0, H - 74),
-        "Free on the Shopify App Store",
-        font=font(FONT_BOLD, 18),
-        fill=(140, 156, 180),
-    )
-
     # Right: app screenshot card
     shot = Image.open(raw_path).convert("RGB")
     card_w = 1000
