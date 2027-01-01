@@ -270,7 +270,22 @@ async function syncOneProduct(
   }
 
   if (!shopifyProductId && context.profile.adoptExisting) {
-    const adopted = await findExistingProduct(admin, product);
+    // Never adopt a Shopify product that is already linked to another tracked
+    // supplier product: duplicate SKUs across feed products must stay separate.
+    const alreadyLinked = await prisma.supplierProduct.findMany({
+      where: {
+        shop: product.shop,
+        shopifyProductId: { not: null },
+        id: { not: product.id },
+      },
+      select: { shopifyProductId: true },
+    });
+    const excludeProductIds = new Set(
+      alreadyLinked
+        .map((entry) => entry.shopifyProductId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    const adopted = await findExistingProduct(admin, product, excludeProductIds);
     if (adopted) {
       shopifyProductId = adopted.productId;
       for (const [matchKey, id] of adopted.variantIds) variantIds.set(matchKey, id);
@@ -557,6 +572,7 @@ async function writeProductSet(
 async function findExistingProduct(
   admin: AdminGraphql,
   product: ProductWithVariants,
+  excludeProductIds: Set<string> = new Set(),
 ): Promise<{ productId: string; variantIds: Map<string, string> } | null> {
   const terms: string[] = [];
   for (const variant of product.variants) {
@@ -598,6 +614,7 @@ async function findExistingProduct(
 
   const byProduct = new Map<string, { count: number; variantIds: Map<string, string> }>();
   for (const node of nodes) {
+    if (excludeProductIds.has(node.productId)) continue;
     const matched = product.variants.find(
       (variant) =>
         (variant.sku && normalizeIdentifier(variant.sku) === normalizeIdentifier(node.sku ?? "")) ||
