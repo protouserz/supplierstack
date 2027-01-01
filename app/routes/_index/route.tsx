@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
-import { redirect, useLoaderData } from "react-router";
-
-import { login } from "../../shopify.server";
+import { redirect } from "react-router";
 import { useI18n } from "../../i18n/I18nProvider";
 import {
   LOCALE_NAMES,
@@ -23,6 +21,8 @@ export const links = () => [
   },
 ];
 
+const APP_STORE_URL = "https://apps.shopify.com/supplierstack";
+
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const url = new URL(request.url);
 
@@ -30,7 +30,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     throw redirect(`/app?${url.searchParams.toString()}`);
   }
 
-  return { showForm: Boolean(login) };
+  return null;
 };
 
 export const meta: MetaFunction = ({ matches }) => {
@@ -256,40 +256,34 @@ const FORMATS = [
   "TSV",
   "XLSX",
   "XML",
+  "HTML",
   "JSON",
   "JSON Lines",
   "X12 832",
   "X12 846",
   "X12 888",
   "EDIFACT PRICAT",
+  "ZIP",
 ];
 
-function ConnectForm({ showForm }: { showForm: boolean }) {
+function ConnectForm() {
   const { t } = useI18n();
-  if (!showForm) return null;
   return (
-    <form className={styles.connectForm} method="post" action="/auth/login">
-      <label className={styles.shopField}>
-        <span className={styles.shopLabel}>{t("hero.shopLabel")}</span>
-        <input
-          className={styles.shopInput}
-          type="text"
-          name="shop"
-          inputMode="url"
-          autoComplete="url"
-          placeholder={t("hero.shopPlaceholder")}
-          required
-        />
-      </label>
-      <button className={styles.primaryButton} type="submit">
+    <div className={styles.connectForm}>
+      <a
+        className={styles.primaryButton}
+        href={APP_STORE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
         {t("hero.cta")}
         <Icon name="arrow" className={styles.buttonIcon} />
-      </button>
+      </a>
       <p className={styles.shopHint}>
         <Icon name="lock" className={styles.hintIcon} />
         {t("hero.shopHint")}
       </p>
-    </form>
+    </div>
   );
 }
 
@@ -337,7 +331,6 @@ function LanguageSwitcher() {
 }
 
 export default function Landing() {
-  const { showForm } = useLoaderData<typeof loader>();
   const { t } = useI18n();
   const year = new Date().getFullYear();
 
@@ -379,7 +372,7 @@ export default function Landing() {
               <h1 className={styles.heroTitle}>{t("hero.title")}</h1>
               <p className={styles.heroSubtitle}>{t("hero.subtitle")}</p>
               <div id="connect">
-                <ConnectForm showForm={showForm} />
+                <ConnectForm />
               </div>
               <ul className={styles.trustList}>
                 <li>
@@ -651,7 +644,12 @@ export default function Landing() {
               <p>{t("cta.subtitle")}</p>
             </div>
             <div className={styles.ctaActions}>
-              <a href="#connect" className={styles.ctaButton}>
+              <a
+                href={APP_STORE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={styles.ctaButton}
+              >
                 {t("cta.button")}
                 <Icon name="arrow" className={styles.buttonIcon} />
               </a>
