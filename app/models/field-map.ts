@@ -1,15 +1,27 @@
+import { categoryAliases } from "./category-presets";
 import type {
   CanonicalRow,
   FieldMap,
   InventoryMode,
+  PriceEnding,
   Pricing,
   ProductModelDefinition,
   RawCatalogRow,
 } from "./catalog.types";
 
 const BASE_ALIASES: Record<string, string[]> = {
-  title: ["pid", "title", "name", "product name", "item description", "description", "short description"],
-  vendor: ["n1 supplier", "vendor", "supplier", "brand", "manufacturer"],
+  title: [
+    "pid",
+    "title",
+    "name",
+    "product name",
+    "item name",
+    "product title",
+    "item description",
+    "description",
+    "short description",
+  ],
+  vendor: ["n1 supplier", "vendor", "supplier", "brand", "manufacturer", "mfr"],
   sku: [
     "lin vn",
     "sku",
@@ -40,6 +52,9 @@ const BASE_ALIASES: Record<string, string[]> = {
     "gtin 13",
     "gtin 14",
     "gtin14",
+    "gtin upc",
+    "upc code",
+    "ean code",
   ],
   retail: ["ctp res", "price", "retail", "retail price", "res", "list price", "sell price", "unit price"],
   cost: ["ctp inv", "cost", "wholesale", "invoice", "unit cost", "dealer cost", "net price", "wholesale price"],
@@ -52,8 +67,13 @@ const BASE_ALIASES: Record<string, string[]> = {
     "available",
     "stock",
     "stock qty",
+    "stock level",
+    "stock quantity",
     "inventory quantity",
     "available quantity",
+    "available qty",
+    "on hand qty",
+    "onhand",
     "atp",
     "qty 33",
     "qty 17",
@@ -138,12 +158,14 @@ export function proposeFieldMap(
     }
   }
 
+  const presetAliases = categoryAliases(model.category);
   for (const axis of model.axes) {
     const names = [
       normalize(axis.key),
       normalize(axis.label),
       `ref ${normalize(axis.key)}`,
       `ref ${normalize(axis.label)}`,
+      ...(presetAliases[`axis:${axis.key}`] ?? []).map(normalize),
     ];
     if (axis.key === "size") names.push("po4 size");
     if (axis.key === "pack_quantity") {
@@ -159,6 +181,7 @@ export function proposeFieldMap(
         normalize(metafield.name),
         `ref ${normalize(metafield.key)}`,
         `ref ${normalize(metafield.name)}`,
+        ...(presetAliases[`metafield:${metafield.key}`] ?? []).map(normalize),
       ]),
     );
   }
@@ -230,6 +253,7 @@ export function mapRawRow(
   fieldMap: FieldMap,
   pricing: Pricing,
   inventoryMode: InventoryMode,
+  inventoryBuffer = 0,
 ): { row?: CanonicalRow; error?: string; warnings?: string[] } {
   const buckets: Record<string, string> = {};
   const imageCells: string[] = [];
@@ -281,7 +305,11 @@ export function mapRawRow(
       barcode: buckets.barcode || "",
       price: priced.price,
       compareAtPrice: priced.compareAtPrice,
-      inventoryQuantity: readQuantity(buckets.inventoryQuantity, inventoryMode),
+      inventoryQuantity: readQuantity(
+        buckets.inventoryQuantity,
+        inventoryMode,
+        inventoryBuffer,
+      ),
       parentKey: buckets.parentKey || "",
       options,
       metafields,
@@ -314,42 +342,66 @@ export function resolvePrice(
   const retail = parseMoney(input.retail);
   const cost = parseMoney(input.cost);
   const map = parseMoney(input.map);
-  const format = (amount: number) => amount.toFixed(2);
+
+  let price: number | null = null;
+  let compareAt: number | null = null;
 
   if (input.priceSource === "cost_plus") {
     if (cost == null) return { price: null, compareAtPrice: null };
-    const price = cost * (1 + (input.markupPercent ?? 0) / 100);
-    return {
-      price: format(price),
-      compareAtPrice:
-        retail != null && format(retail) !== format(price) ? format(retail) : null,
-    };
-  }
-
-  if (input.priceSource === "map") {
-    const price = map ?? retail;
+    price = cost * (1 + (input.markupPercent ?? 0) / 100);
+    if (retail != null && Math.abs(retail - price) >= 0.005) compareAt = retail;
+  } else if (input.priceSource === "map") {
+    price = map ?? retail;
     if (price == null) return { price: null, compareAtPrice: null };
-    return {
-      price: format(price),
-      compareAtPrice:
-        retail != null && map != null && format(retail) !== format(map)
-          ? format(retail)
-          : null,
-    };
+    if (retail != null && map != null && Math.abs(retail - map) >= 0.005) {
+      compareAt = retail;
+    }
+  } else {
+    if (retail == null) return { price: null, compareAtPrice: null };
+    price = retail;
+    if (map != null && map > retail) compareAt = map;
   }
 
-  if (retail == null) return { price: null, compareAtPrice: null };
+  const rounded = applyPriceEnding(price, input.priceEnding);
+  if (compareAt != null && compareAt <= rounded + 0.005) compareAt = null;
+
   return {
-    price: format(retail),
-    compareAtPrice: map != null && map > retail ? format(map) : null,
+    price: rounded.toFixed(2),
+    compareAtPrice: compareAt == null ? null : compareAt.toFixed(2),
   };
 }
 
-function readQuantity(value: string | undefined, inventoryMode: InventoryMode) {
+export function applyPriceEnding(amount: number, ending: PriceEnding | undefined) {
+  if (!Number.isFinite(amount) || amount <= 0) return amount;
+  if (ending === "99") return charmPrice(amount, 0.99);
+  if (ending === "95") return charmPrice(amount, 0.95);
+  if (ending === "whole") {
+    const whole = Math.ceil(amount - 1e-9);
+    return whole < amount ? whole + 1 : whole;
+  }
+  return amount;
+}
+
+function charmPrice(amount: number, fraction: number) {
+  const epsilon = 1e-9;
+  const floor = Math.floor(amount + epsilon);
+  const candidate = floor + fraction;
+  if (candidate + epsilon < amount) return floor + 1 + fraction;
+  return candidate;
+}
+
+function readQuantity(
+  value: string | undefined,
+  inventoryMode: InventoryMode,
+  inventoryBuffer: number,
+) {
   if (inventoryMode !== "import" || !value) return null;
   const quantity = parseMoney(value);
   if (quantity == null) return null;
-  return Math.trunc(quantity);
+  const buffer = Number.isFinite(inventoryBuffer) && inventoryBuffer > 0
+    ? Math.floor(inventoryBuffer)
+    : 0;
+  return Math.max(0, Math.trunc(quantity) - buffer);
 }
 
 export function parseMoney(value: string) {

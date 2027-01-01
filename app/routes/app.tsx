@@ -5,6 +5,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppProvider } from "@shopify/shopify-app-react-router/react";
 
 import { authenticate } from "../shopify.server";
+import { useI18n } from "../i18n/I18nProvider";
 
 function AppNav({ children }: { children: ReactNode }) {
   return createElement("s-app-nav" as unknown as "div", null, children);
@@ -17,15 +18,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
 export default function App() {
   const { apiKey } = useLoaderData<typeof loader>();
+  const { t } = useI18n();
 
   return (
     <AppProvider apiKey={apiKey}>
       <AppNav>
-        <s-link href="/app">Home</s-link>
-        <s-link href="/app/suppliers">Suppliers</s-link>
-        <s-link href="/app/import">Import</s-link>
-        <s-link href="/app/imports">History</s-link>
-        <s-link href="/app/setup">Setup</s-link>
+        <s-link href="/app">{t("app.nav.home")}</s-link>
+        <s-link href="/app/suppliers">{t("app.nav.suppliers")}</s-link>
+        <s-link href="/app/import">{t("app.nav.import")}</s-link>
+        <s-link href="/app/imports">{t("app.nav.history")}</s-link>
+        <s-link href="/app/setup">{t("app.nav.setup")}</s-link>
       </AppNav>
       <Outlet />
     </AppProvider>

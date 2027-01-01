@@ -61,7 +61,8 @@ describe("parseCsvCatalog", () => {
       "catalog_only",
     );
     expect(markedUp.row?.price).toBe("25.00");
-    expect(markedUp.row?.compareAtPrice).toBe("24.99");
+    // Compare-at below the selling price is cleared so Shopify never shows a false discount.
+    expect(markedUp.row?.compareAtPrice).toBeNull();
     expect(markedUp.row?.inventoryQuantity).toBeNull();
 
     const rows = parsed.rows.flatMap((row) => {

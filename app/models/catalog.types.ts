@@ -1,4 +1,4 @@
-export const CATEGORIES = ["pet", "medical", "clothing", "general"] as const;
+export const CATEGORIES = ["pet", "medical", "sports", "clothing", "general"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 export const IDENTIFIERS = ["gtin", "sku", "both"] as const;
@@ -7,7 +7,10 @@ export type Identifier = (typeof IDENTIFIERS)[number];
 export const PRICE_SOURCES = ["retail", "cost_plus", "map"] as const;
 export type PriceSource = (typeof PRICE_SOURCES)[number];
 
-export const FILE_TYPES = ["edi832", "edi846", "csv", "xml", "either"] as const;
+export const PRICE_ENDINGS = ["none", "99", "95", "whole"] as const;
+export type PriceEnding = (typeof PRICE_ENDINGS)[number];
+
+export const FILE_TYPES = ["edi832", "edi846", "csv", "xml", "json", "either"] as const;
 export type FileType = (typeof FILE_TYPES)[number];
 
 export const SYNC_MODES = ["full", "price_inventory", "create_only"] as const;
@@ -59,6 +62,7 @@ export type RawCatalogRow = {
 export type Pricing = {
   priceSource: PriceSource;
   markupPercent: number | null;
+  priceEnding?: PriceEnding;
 };
 
 export type CanonicalRow = {
@@ -116,6 +120,10 @@ export function isPriceSource(value: string): value is PriceSource {
 
 export function isFileType(value: string): value is FileType {
   return (FILE_TYPES as readonly string[]).includes(value);
+}
+
+export function isPriceEnding(value: string): value is PriceEnding {
+  return (PRICE_ENDINGS as readonly string[]).includes(value);
 }
 
 export function isInventoryMode(value: string): value is InventoryMode {

@@ -10,6 +10,7 @@ import {
   isIdentifier,
   isInventoryMode,
   isMissingAction,
+  isPriceEnding,
   isPriceSource,
   isSyncMode,
   type CanonicalRow,
@@ -22,6 +23,7 @@ import { parseEdi832 } from "./edi832";
 import { parseEdi846 } from "./edi846";
 import { mapRawRow, mergeFieldMap, proposeFieldMap } from "./field-map";
 import { groupCatalogRows } from "./group-products";
+import { parseJsonCatalog } from "./json-catalog";
 import {
   computeImportDiff,
   type ExistingProductSnapshot,
@@ -148,12 +150,18 @@ export function mapCatalogRows(input: {
     input.supplier?.markupPercent != null
       ? input.supplier.markupPercent
       : profile.markupPercent;
+  const priceEnding = isPriceEnding(profile.priceEnding) ? profile.priceEnding : "none";
+  const inventoryBuffer =
+    typeof profile.inventoryBuffer === "number" && profile.inventoryBuffer > 0
+      ? profile.inventoryBuffer
+      : 0;
   const mapped = rawRows.map((row) =>
     mapRawRow(
       row,
       input.fieldMap,
-      { priceSource, markupPercent },
+      { priceSource, markupPercent, priceEnding },
       inventoryMode,
+      inventoryBuffer,
     ),
   );
   const grouped = groupCatalogRows(
@@ -396,10 +404,13 @@ export function modelDefinition(
   };
 }
 
-export function detectCatalogFormat(text: string): "edi832" | "edi846" | "csv" | "xml" {
+export function detectCatalogFormat(
+  text: string,
+): "edi832" | "edi846" | "csv" | "xml" | "json" {
   const trimmed = text.replace(/^\uFEFF/, "").trim();
   if (!trimmed) return "csv";
   if (trimmed.startsWith("<")) return "xml";
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) return "json";
   if (/^ISA./.test(trimmed) || /\bST\*8(?:32|46)/.test(trimmed) || /\bLIN\*/.test(trimmed)) {
     if (/\bST\*846\b/.test(trimmed)) return "edi846";
     if (/\bST\*832\b/.test(trimmed)) return "edi832";
@@ -412,21 +423,24 @@ export function detectCatalogFormat(text: string): "edi832" | "edi846" | "csv" |
 export function parseCatalog(text: string, fileType: string) {
   const preferred = isFileType(fileType) ? fileType : "either";
   const detected = detectCatalogFormat(text);
-  const order: ("csv" | "edi832" | "edi846" | "xml")[] =
+  const formats = ["csv", "edi832", "edi846", "xml", "json"] as const;
+  const order: (typeof formats)[number][] =
     preferred === "either"
-      ? [detected, ...(["csv", "edi832", "edi846", "xml"] as const).filter((format) => format !== detected)]
-      : [preferred, ...(["csv", "edi832", "edi846", "xml"] as const).filter((format) => format !== preferred)];
+      ? [detected, ...formats.filter((format) => format !== detected)]
+      : [preferred, ...formats.filter((format) => format !== preferred)];
 
   const tried: string[] = [];
   for (const format of order) {
     const result =
       format === "xml"
         ? parseXmlCatalog(text)
-        : format === "edi846"
-          ? parseEdi846(text)
-          : format === "edi832"
-            ? parseEdi832(text)
-            : parseCsvCatalog(text);
+        : format === "json"
+          ? parseJsonCatalog(text)
+          : format === "edi846"
+            ? parseEdi846(text)
+            : format === "edi832"
+              ? parseEdi832(text)
+              : parseCsvCatalog(text);
     if (result.rows.length > 0) {
       return { ...result, errors: [], format };
     }
@@ -575,6 +589,7 @@ export function formatLabel(format: string) {
   if (format === "edi832") return "X12 832";
   if (format === "edi846") return "X12 846";
   if (format === "xml") return "XML";
+  if (format === "json") return "JSON";
   if (format === "csv") return "CSV";
   return format.toUpperCase();
 }
@@ -584,7 +599,8 @@ export function supplierFileTypeLabel(supplier: Pick<Supplier, "fileType">) {
   if (supplier.fileType === "edi846") return "X12 846";
   if (supplier.fileType === "csv") return "CSV";
   if (supplier.fileType === "xml") return "XML";
-  return "Auto (CSV, XML, 832, 846)";
+  if (supplier.fileType === "json") return "JSON";
+  return "Auto (CSV, XML, JSON, 832, 846)";
 }
 
 export type MappedRow = CanonicalRow;

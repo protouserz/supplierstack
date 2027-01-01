@@ -18,6 +18,13 @@ const COMMON_SUPPLIERS: Record<Category, readonly string[]> = {
     "Henry Schein",
     "Owens & Minor",
   ],
+  sports: [
+    "BSN Sports",
+    "Augusta Sportswear",
+    "Champro",
+    "SanMar",
+    "Franklin Sports",
+  ],
   clothing: [
     "FashionGo",
     "LA Showroom",

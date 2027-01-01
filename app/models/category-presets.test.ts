@@ -13,6 +13,8 @@ describe("category presets", () => {
     expect(model.metafields.map((field) => field.key)).toEqual([
       "species",
       "life_stage",
+      "breed_size",
+      "food_form",
     ]);
     expect(model.requiredFields).toEqual([
       "Title",
@@ -49,6 +51,8 @@ describe("category presets", () => {
     expect(model.metafields.map((field) => field.name)).toEqual([
       "Unit of measure",
       "Sterile",
+      "NDC",
+      "Latex-free",
     ]);
     expect(model.requiredFields).toEqual([
       "Title",

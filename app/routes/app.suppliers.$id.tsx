@@ -19,6 +19,8 @@ import {
 } from "../models/catalog.types";
 import { fieldMapFromForm } from "../models/field-map";
 import { getOrCreateProfile, getProductModel } from "../models/shop-profile.server";
+import { useI18n } from "../i18n/I18nProvider";
+import { localeFromRequest, messagesFor, t as translate } from "../i18n/index";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -78,6 +80,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     where: { id: params.id, shop: session.shop },
   });
   if (!supplier) throw new Response("Supplier not found", { status: 404 });
+  const locale = localeFromRequest(request);
+  const tr = (
+    key: Parameters<typeof translate>[1],
+    vars?: Record<string, string | number>,
+  ) => translate(messagesFor(locale), key, vars);
   const form = await request.formData();
   const intent = String(form.get("intent") || "details");
 
@@ -92,7 +99,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   if (intent === "fetchFeed") {
     const pulled = await pullSupplierFeedPreview(session.shop, supplier.id);
     if (pulled.error || !pulled.importId) {
-      return { ok: false, error: pulled.error || "Could not pull the feed." };
+      return { ok: false, error: pulled.error || tr("suppliers.feedProblem") };
     }
     return redirect(`/app/import/${pulled.importId}`);
   }
@@ -107,44 +114,43 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const feedUrl = String(form.get("feedUrl") || "").trim();
   const autoSync = form.get("autoSync") === "on";
 
-  if (!name) return { ok: false, error: "Enter a supplier name." };
-  if (!isFileType(fileType)) return { ok: false, error: "Choose a file type." };
-  if (!isSyncMode(syncMode)) return { ok: false, error: "Choose a valid sync policy." };
+  if (!name) return { ok: false, error: tr("suppliers.enterName") };
+  if (!isFileType(fileType)) return { ok: false, error: tr("suppliers.chooseFileType") };
+  if (!isSyncMode(syncMode)) {
+    return { ok: false, error: tr("suppliers.chooseSyncPolicy") };
+  }
   if (!isMissingAction(missingAction)) {
-    return { ok: false, error: "Choose a valid missing-from-feed rule." };
+    return { ok: false, error: tr("suppliers.chooseMissingAction") };
   }
   if (!Number.isInteger(missingAfterRuns) || missingAfterRuns < 1 || missingAfterRuns > 20) {
-    return {
-      ok: false,
-      error: "Missing-from-feed threshold must be a whole number between 1 and 20.",
-    };
+    return { ok: false, error: tr("suppliers.missingRange") };
   }
   let markupPercent: number | null = null;
   if (markupRaw !== "") {
     markupPercent = Number(markupRaw);
     if (!Number.isFinite(markupPercent) || markupPercent < 0 || markupPercent > 10_000) {
-      return { ok: false, error: "Enter a markup override between 0 and 10000, or leave it blank." };
+      return { ok: false, error: tr("suppliers.markupRange") };
     }
   }
   if (feedUrl) {
     try {
       const parsed = new URL(feedUrl);
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-        return { ok: false, error: "Feed URL must start with http:// or https://." };
+        return { ok: false, error: tr("suppliers.feedScheme") };
       }
     } catch {
-      return { ok: false, error: "Feed URL is not valid." };
+      return { ok: false, error: tr("suppliers.feedInvalid") };
     }
   }
   if (autoSync && !feedUrl) {
-    return { ok: false, error: "Add a feed URL before enabling automatic scheduled pulls." };
+    return { ok: false, error: tr("suppliers.autoNeedsUrl") };
   }
 
   const clash = await prisma.supplier.findUnique({
     where: { shop_name: { shop: session.shop, name } },
   });
   if (clash && clash.id !== supplier.id) {
-    return { ok: false, error: "A supplier with that name already exists." };
+    return { ok: false, error: tr("suppliers.duplicateName") };
   }
   await prisma.supplier.update({
     where: { id: supplier.id },
@@ -166,6 +172,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 export default function SupplierDetail() {
   const data = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
+  const { t } = useI18n();
   const supplier = data.supplier;
 
   return (
@@ -175,125 +182,127 @@ export default function SupplierDetail() {
         href={`/app/import?supplier=${supplier.id}`}
         variant="primary"
       >
-        Import catalog
+        {t("suppliers.importCatalog")}
       </s-button>
       {actionData && "error" in actionData && actionData.error ? (
-        <s-banner heading="Could not save" tone="critical">
+        <s-banner heading={t("suppliers.saveError")} tone="critical">
           <s-paragraph>{actionData.error}</s-paragraph>
         </s-banner>
       ) : null}
       {actionData && "ok" in actionData && actionData.ok ? (
-        <s-banner heading="Field map saved" tone="success">
-          <s-paragraph>The next import for this supplier starts from this map.</s-paragraph>
+        <s-banner heading={t("suppliers.mapSaved")} tone="success">
+          <s-paragraph>{t("suppliers.mapSavedBody")}</s-paragraph>
         </s-banner>
       ) : null}
       {supplier.lastFeedError ? (
-        <s-banner heading="Last feed run had a problem" tone="warning">
+        <s-banner heading={t("suppliers.feedProblem")} tone="warning">
           <s-paragraph>{supplier.lastFeedError}</s-paragraph>
         </s-banner>
       ) : null}
 
       <Form method="post">
         <input type="hidden" name="intent" value="details" />
-        <s-section heading="Supplier & format">
+        <s-section heading={t("suppliers.sectionDetails")}>
           <s-stack direction="block" gap="base">
-            <s-text-field label="Name" name="name" value={supplier.name} />
-            <s-select label="Catalog file" name="fileType" value={supplier.fileType}>
-              <s-option value="either">Auto-detect (CSV, XML, X12 832, X12 846)</s-option>
-              <s-option value="csv">CSV / TSV / delimited</s-option>
-              <s-option value="xml">XML catalog</s-option>
-              <s-option value="edi832">X12 832 price catalog</s-option>
-              <s-option value="edi846">X12 846 inventory advice</s-option>
+            <s-text-field label={t("suppliers.name")} name="name" value={supplier.name} />
+            <s-select
+              label={t("suppliers.fileLabel")}
+              name="fileType"
+              value={supplier.fileType}
+            >
+              <s-option value="either">{t("suppliers.auto")}</s-option>
+              <s-option value="csv">{t("suppliers.formatsNote")}</s-option>
+              <s-option value="xml">{t("setup.file.xml")}</s-option>
+              <s-option value="json">{t("setup.file.json")}</s-option>
+              <s-option value="edi832">{t("setup.file.edi832")}</s-option>
+              <s-option value="edi846">{t("setup.file.edi846")}</s-option>
             </s-select>
             <s-text-field
-              label="Supplier markup override (%)"
+              label={t("suppliers.markup")}
               name="markupPercent"
               value={supplier.markupPercent == null ? "" : String(supplier.markupPercent)}
-              details="Leave blank to use the shop markup from setup. Only used when pricing is cost plus markup."
+              details={t("suppliers.markupHint")}
             />
             <s-paragraph color="subdued">
-              {data.productCount} product{data.productCount === 1 ? "" : "s"} tracked for this
-              supplier.
+              {t("suppliers.tracked", { count: data.productCount })}
             </s-paragraph>
           </s-stack>
         </s-section>
 
-        <s-section heading="Sync policy & safety">
+        <s-section heading={t("suppliers.sectionPolicy")}>
           <s-stack direction="block" gap="base">
-            <s-select label="What should a sync update?" name="syncMode" value={supplier.syncMode}>
-              <s-option value="full">
-                Full sync — create and update product content, variants, prices, stock
-              </s-option>
-              <s-option value="price_inventory">
-                Prices & stock only — keep merchant descriptions, photos, and options untouched
-              </s-option>
-              <s-option value="create_only">
-                Create-only — create new products, never update linked products
-              </s-option>
+            <s-select
+              label={t("suppliers.syncWhat")}
+              name="syncMode"
+              value={supplier.syncMode}
+            >
+              <s-option value="full">{t("suppliers.sync.full")}</s-option>
+              <s-option value="price_inventory">{t("suppliers.sync.priceInventory")}</s-option>
+              <s-option value="create_only">{t("suppliers.sync.createOnly")}</s-option>
             </s-select>
             <s-select
-              label="When a product disappears from the feed"
+              label={t("suppliers.missingWhen")}
               name="missingAction"
               value={supplier.missingAction}
             >
-              <s-option value="ignore">Ignore missing products</s-option>
-              <s-option value="draft">Set product to draft</s-option>
-              <s-option value="archive">Archive product</s-option>
-              <s-option value="zero">Set stock to zero</s-option>
+              <s-option value="ignore">{t("suppliers.missing.ignore")}</s-option>
+              <s-option value="draft">{t("suppliers.missing.draft")}</s-option>
+              <s-option value="archive">{t("suppliers.missing.archive")}</s-option>
+              <s-option value="zero">{t("suppliers.missing.zero")}</s-option>
             </s-select>
             <s-text-field
-              label="Missing for how many imports before acting?"
+              label={t("suppliers.missingAfter")}
               name="missingAfterRuns"
               value={String(supplier.missingAfterRuns)}
-              details="A grace period avoids hiding products because of one incomplete feed. Default 2."
+              details={t("suppliers.missingAfterHint")}
             />
             <s-paragraph color="subdued">
-              SupplierStack flags price drops below {Math.round(data.safety.minRatio * 100)}% of the
-              previous price, price jumps over +{Math.round(data.safety.maxChange * 100)}%, and
-              bulk zero-stock changes before every import for review.
+              {t("suppliers.safetyBody", {
+                min: Math.round(data.safety.minRatio * 100),
+                max: Math.round(data.safety.maxChange * 100),
+              })}
             </s-paragraph>
           </s-stack>
         </s-section>
 
-        <s-section heading="Scheduled feed URL">
+        <s-section heading={t("suppliers.sectionFeed")}>
           <s-stack direction="block" gap="base">
             <s-text-field
-              label="Supplier feed URL"
+              label={t("suppliers.feedUrl")}
               name="feedUrl"
               value={supplier.feedUrl}
-              details="HTTP or HTTPS URL returning CSV, XML, X12 832, or X12 846. Basic auth can be embedded as https://user:pass@host/feed.csv"
+              details={t("suppliers.feedUrlHint")}
             />
             <s-checkbox
-              label="Automatically pull this feed on the schedule"
+              label={t("suppliers.autoSync")}
               name="autoSync"
               value="on"
               {...(supplier.autoSync ? { checked: true } : {})}
             />
             <s-paragraph color="subdued">
-              Scheduled pulls that trip safety checks are paused for manual review in Import history.
+              {t("suppliers.feedScheduleNote")}
               {supplier.lastAutoSyncAt
-                ? ` Last automatic run: ${new Date(supplier.lastAutoSyncAt).toLocaleString()}.`
-                : " No automatic run yet."}
+                ? ` ${t("suppliers.lastAutoRun", {
+                    time: new Date(supplier.lastAutoSyncAt).toLocaleString(),
+                  })}`
+                : ` ${t("suppliers.noAutoRun")}`}
             </s-paragraph>
-            <s-button type="submit">Save supplier settings</s-button>
+            <s-button type="submit">{t("suppliers.saveSettings")}</s-button>
           </s-stack>
         </s-section>
       </Form>
 
       {supplier.feedUrl ? (
-        <s-section heading="Pull feed URL now">
-          <s-paragraph>
-            Download the feed and open the preview to inspect changes, safety flags, and the field
-            map before syncing.
-          </s-paragraph>
+        <s-section heading={t("suppliers.pullNow")}>
+          <s-paragraph>{t("suppliers.pullNowBody")}</s-paragraph>
           <Form method="post">
             <input type="hidden" name="intent" value="fetchFeed" />
-            <s-button type="submit">Pull feed & preview</s-button>
+            <s-button type="submit">{t("suppliers.pullPreview")}</s-button>
           </Form>
         </s-section>
       ) : null}
 
-      <s-section heading="Field map">
+      <s-section heading={t("suppliers.sectionMap")}>
         {data.model ? (
           <Form method="post">
             <input type="hidden" name="intent" value="map" />
@@ -305,15 +314,15 @@ export default function SupplierDetail() {
               />
               {data.sourceKeys.length > 0 ? (
                 <s-button type="submit" variant="primary">
-                  Save field map
+                  {t("suppliers.saveMap")}
                 </s-button>
               ) : null}
             </s-stack>
           </Form>
         ) : (
           <s-paragraph>
-            <s-link href="/app/setup">Finish setup</s-link> to choose the product fields this map
-            can fill.
+            <s-link href="/app/setup">{t("suppliers.finish.link")}</s-link>{" "}
+            {t("suppliers.mapIntro")}
           </s-paragraph>
         )}
       </s-section>

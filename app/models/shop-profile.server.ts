@@ -7,6 +7,7 @@ import {
   isFileType,
   isIdentifier,
   isInventoryMode,
+  isPriceEnding,
   isPriceSource,
   isShopifyStatus,
   type FileType,
@@ -91,11 +92,14 @@ export async function saveWizardStep(shop: string, step: string, form: FormData)
       }
       markupPercent = markup;
     }
+    const priceEndingRaw = String(form.get("priceEnding") || "none");
+    const priceEnding = isPriceEnding(priceEndingRaw) ? priceEndingRaw : "none";
     await prisma.shopProfile.update({
       where: { shop },
       data: {
         priceSource,
         markupPercent,
+        priceEnding,
         onboardingDone: false,
         onboardingStep: advanceStep(profile.onboardingStep, "supplier"),
       },
@@ -149,10 +153,16 @@ export async function saveWizardStep(shop: string, step: string, form: FormData)
     if (!isInventoryMode(inventoryMode)) {
       return { error: "Choose whether to import quantities." };
     }
+    const bufferRaw = String(form.get("inventoryBuffer") || "0").trim();
+    const inventoryBuffer = bufferRaw === "" ? 0 : Number(bufferRaw);
+    if (!Number.isInteger(inventoryBuffer) || inventoryBuffer < 0 || inventoryBuffer > 1_000_000) {
+      return { error: "Safety stock buffer must be a whole number of zero or more." };
+    }
     await prisma.shopProfile.update({
       where: { shop },
       data: {
         inventoryMode,
+        inventoryBuffer,
         onboardingDone: false,
         onboardingStep: advanceStep(profile.onboardingStep, "status"),
       },

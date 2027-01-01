@@ -9,6 +9,10 @@ import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { createCatalogPreview } from "../models/catalog-import.server";
 import { getOrCreateProfile, getProductModel } from "../models/shop-profile.server";
+import { isCategory } from "../models/catalog.types";
+import { useI18n } from "../i18n/I18nProvider";
+import { localeFromRequest, messagesFor, t as translate } from "../i18n/index";
+import type { MessageKey } from "../i18n/en";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -20,6 +24,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const requested = new URL(request.url).searchParams.get("supplier");
   return {
     onboardingDone: profile.onboardingDone,
+    category: isCategory(profile.category) ? profile.category : null,
     supplierId: suppliers.some((supplier) => supplier.id === requested)
       ? requested
       : suppliers[0]?.id || "",
@@ -29,10 +34,13 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { session } = await authenticate.admin(request);
+  const locale = localeFromRequest(request);
+  const tr = (key: Parameters<typeof translate>[1]) =>
+    translate(messagesFor(locale), key);
   const profile = await getOrCreateProfile(session.shop);
   const model = await getProductModel(session.shop);
   if (!profile.onboardingDone || !model) {
-    return { error: "Finish setup before importing a catalog." };
+    return { error: tr("import.errorFinish") };
   }
   const form = await request.formData();
   const supplierId = String(form.get("supplierId") || "");
@@ -44,7 +52,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     text = await file.text();
     fileName = file.name || fileName;
   }
-  if (!text.trim()) return { error: "Upload a catalog file or paste its contents." };
+  if (!text.trim()) return { error: tr("import.errorEmpty") };
   const created = await createCatalogPreview({
     shop: session.shop,
     supplierId,
@@ -54,7 +62,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     model,
   });
   if (created.error || !created.importId) {
-    return { error: created.error || "Could not read that catalog." };
+    return { error: created.error || tr("import.errorRead") };
   }
   return redirect(`/app/import/${created.importId}`);
 };
@@ -62,60 +70,77 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 export default function ImportCatalog() {
   const data = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
+  const { t } = useI18n();
+  const categoryLabel = data.category
+    ? t(`category.${data.category}` as MessageKey)
+    : t("category.general");
 
   return (
-    <s-page heading="Import catalog">
+    <s-page heading={t("import.heading")}>
       {!data.onboardingDone ? (
-        <s-banner heading="Finish setup first" tone="info">
-          <s-paragraph>
-            Setup chooses the product model. Import maps a supplier file onto that model.
-          </s-paragraph>
-          <s-link href="/app/setup">Continue setup</s-link>
+        <s-banner heading={t("import.finish.title")} tone="info">
+          <s-paragraph>{t("import.finish.body")}</s-paragraph>
+          <s-link href="/app/setup">{t("import.finish.link")}</s-link>
         </s-banner>
       ) : null}
-      <s-section heading="Supplier file">
-        <s-paragraph>
-          Upload CSV, XML, X12 832 price catalogs, or X12 846 inventory advice. You will confirm
-          the field map, see a change preview, and review safety checks before products are saved.
-        </s-paragraph>
-        <s-paragraph>
-          Files up to 15 MB / 25,000 rows are supported. Any file name works. Supplier images,
-          descriptions, tags, and multiple image URLs are detected automatically.
-        </s-paragraph>
+
+      {data.category ? (
+        <s-section>
+          <div className="ss-hero">
+            <span className="ss-hero-eyebrow">{t("import.templateTitle", { category: categoryLabel })}</span>
+            <p className="ss-hero-text">{t("import.templateBody", { category: categoryLabel })}</p>
+            <div className="ss-inline-actions" style={{ marginTop: 10 }}>
+              <a className="ss-link-button ss-link-button-light" href={`/templates/${data.category}`}>
+                {t("import.templateLink")}
+              </a>
+            </div>
+          </div>
+        </s-section>
+      ) : null}
+
+      <s-section heading={t("import.sectionFile")}>
+        <s-paragraph>{t("import.body")}</s-paragraph>
+        <s-paragraph color="subdued">{t("import.limits")}</s-paragraph>
         {actionData?.error ? (
-          <s-banner heading="Could not read the catalog" tone="critical">
+          <s-banner heading={t("import.errorHeading")} tone="critical">
             <s-paragraph>{actionData.error}</s-paragraph>
           </s-banner>
         ) : null}
         {data.suppliers.length === 0 ? (
           <s-paragraph>
-            <s-link href="/app/suppliers">Add a supplier</s-link> before importing.
+            {t("import.needSupplier")}{" "}
+            <s-link href="/app/suppliers">{t("import.addSupplier")}</s-link>
           </s-paragraph>
         ) : (
           <Form method="post" encType="multipart/form-data">
             <s-stack direction="block" gap="base">
-              <s-select label="Supplier" name="supplierId" value={data.supplierId || ""}>
+              <s-select label={t("import.supplier")} name="supplierId" value={data.supplierId || ""}>
                 {data.suppliers.map((supplier) => (
                   <s-option key={supplier.id} value={supplier.id}>
                     {supplier.name}
                   </s-option>
                 ))}
               </s-select>
-              <label htmlFor="catalog-file">
-                Catalog file
+              <label className="ss-file-drop" htmlFor="catalog-file">
+                <span className="ss-label">{t("import.fileLabel")}</span>
                 <input
                   id="catalog-file"
                   type="file"
                   name="file"
-                  accept=".csv,.tsv,.txt,.xml,.edi,.x12,.832,.846"
+                  accept=".csv,.tsv,.txt,.xml,.json,.edi,.x12,.832,.846"
                 />
               </label>
               <label htmlFor="catalog-paste">
-                Or paste the file
-                <textarea id="catalog-paste" name="catalog" rows={8} />
+                <span className="ss-label">{t("import.pasteLabel")}</span>
+                <textarea
+                  id="catalog-paste"
+                  className="ss-textarea"
+                  name="catalog"
+                  rows={8}
+                />
               </label>
               <s-button type="submit" variant="primary">
-                Preview map
+                {t("import.previewMap")}
               </s-button>
             </s-stack>
           </Form>

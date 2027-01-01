@@ -24,6 +24,7 @@ import { asRecord, asStringArray } from "../models/catalog.types";
 import { fieldMapFromForm } from "../models/field-map";
 import { processImportBatch, undoImport } from "../models/shopify-sync.server";
 import { getOrCreateProfile, getProductModel } from "../models/shop-profile.server";
+import { useI18n } from "../i18n/I18nProvider";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -115,9 +116,10 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       update: preview ? preview.counts.update : catalogImport.updatedCount,
       unchanged: preview ? preview.counts.unchanged : catalogImport.unchangedCount,
       skip: preview ? preview.counts.skip : catalogImport.skippedCount,
-      total: catalogImport.status === "preview" && preview
-        ? preview.counts.total
-        : catalogImport.productCount,
+      total:
+        catalogImport.status === "preview" && preview
+          ? preview.counts.total
+          : catalogImport.productCount,
     },
     safetyFlags: preview ? preview.flags : asStringArray(catalogImport.safetyFlags),
     overrideSafety: catalogImport.overrideSafety,
@@ -208,6 +210,7 @@ export default function ImportReview() {
   const data = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const fetcher = useFetcher<typeof action>();
+  const { t } = useI18n();
   const [processStopped, setProcessStopped] = useState(false);
   const isProcessing = data.status === "processing";
   const isPreview = data.status === "preview";
@@ -229,24 +232,31 @@ export default function ImportReview() {
 
   const flags = data.safetyFlags;
   const pollError = fetcher.data && "error" in fetcher.data ? fetcher.data.error : null;
+  const syncModeLabel =
+    data.syncMode === "price_inventory"
+      ? t("suppliers.policy.priceInventory")
+      : data.syncMode === "create_only"
+        ? t("suppliers.policy.createOnly")
+        : t("suppliers.policy.full");
 
   return (
-    <s-page heading="Confirm import">
-      <s-section
-        heading={`${data.supplierName} · ${data.fileName} · ${data.format}`}
-      >
+    <s-page heading={t("review.heading")}>
+      <s-section heading={`${data.supplierName} · ${data.fileName} · ${data.format}`}>
         <s-paragraph>
-          {data.rowCount.toLocaleString()} rows · {data.productCount.toLocaleString()} products ·{" "}
-          {data.source === "url" ? "Scheduled/pulled feed URL" : "Uploaded file"} · Policy:{" "}
-          {syncModeLabel(data.syncMode)}
+          {t("review.overview", {
+            rows: data.rowCount.toLocaleString(),
+            products: data.productCount.toLocaleString(),
+            source: data.source === "url" ? t("review.sourceUrl") : t("review.sourceUpload"),
+            policy: syncModeLabel,
+          })}
         </s-paragraph>
         {actionData?.error ? (
-          <s-banner heading="Import needs attention" tone="critical">
+          <s-banner heading={t("review.needsAttention")} tone="critical">
             <s-paragraph>{actionData.error}</s-paragraph>
           </s-banner>
         ) : null}
         {pollError ? (
-          <s-banner heading="Sync paused" tone="critical">
+          <s-banner heading={t("review.syncPaused")} tone="critical">
             <s-paragraph>{pollError}</s-paragraph>
             {isProcessing ? (
               <s-button
@@ -255,110 +265,133 @@ export default function ImportReview() {
                   fetcher.submit({ intent: "process" }, { method: "post" });
                 }}
               >
-                Retry syncing
+                {t("review.retrySyncing")}
               </s-button>
             ) : null}
           </s-banner>
         ) : null}
         {isProcessing ? (
-          <s-banner heading="Syncing in batches" tone="info">
+          <s-banner heading={t("review.syncingTitle")} tone="info">
             <s-paragraph>
-              Created in Shopify so far: {data.createdCount} · Updated: {data.updatedSyncCount} ·
-              Remaining in queue: {data.pendingCount}
-              {data.failedCount > 0 ? ` · Failed: ${data.failedCount}` : ""}
+              {t("review.syncingBody", {
+                created: data.createdCount,
+                updated: data.updatedSyncCount,
+                remaining: data.pendingCount,
+              })}
+              {data.failedCount > 0
+                ? t("review.failedCount", { count: data.failedCount })
+                : ""}
             </s-paragraph>
-            <s-paragraph>
-              Large catalogs sync a few products per request so the import does not time out or hit
-              Shopify rate limits. Keep this page open until it finishes; scheduled automation also
-              resumes unfinished imports.
-            </s-paragraph>
+            <s-paragraph>{t("review.syncingNote")}</s-paragraph>
           </s-banner>
         ) : null}
         {finished ? (
           <s-banner
-            heading={data.undoneAt ? "Import undone" : "Import finished"}
+            heading={data.undoneAt ? t("review.undoneTitle") : t("review.finishedTitle")}
             tone={data.failedCount > 0 || data.errorCount > 0 ? "warning" : "success"}
           >
             <s-paragraph>
               {data.undoneAt
-                ? `Removed ${data.createdCount} newly created product(s) on ${new Date(data.undoneAt).toLocaleString()}.`
-                : `${data.productCount.toLocaleString()} products processed · ${data.createdCount} created in Shopify · ${data.updatedSyncCount} updated${data.failedCount > 0 ? ` · ${data.failedCount} failed (can be retried)` : ""}.`}
+                ? t("review.undoneBody", {
+                    created: data.createdCount,
+                    time: new Date(data.undoneAt).toLocaleString(),
+                  })
+                : `${t("review.finishedBody", {
+                    products: data.productCount.toLocaleString(),
+                    created: data.createdCount,
+                    updated: data.updatedSyncCount,
+                  })}${
+                    data.failedCount > 0
+                      ? t("review.failedSuffix", { failed: data.failedCount })
+                      : ""
+                  }.`}
             </s-paragraph>
             {data.undoneAt ? null : (
               <s-paragraph>
-                {data.counts.create} new · {data.counts.update} updated · {data.counts.unchanged} unchanged ·{" "}
-                {data.counts.skip} skipped by policy
+                {t("review.countsLine", {
+                  create: data.counts.create,
+                  update: data.counts.update,
+                  unchanged: data.counts.unchanged,
+                  skip: data.counts.skip,
+                })}
               </s-paragraph>
             )}
             <s-stack direction="inline" gap="base">
               {data.failedCount > 0 ? (
                 <Form method="post">
                   <input type="hidden" name="intent" value="retry_failed" />
-                  <s-button type="submit">Retry failed products</s-button>
+                  <s-button type="submit">{t("review.retryFailed")}</s-button>
                 </Form>
               ) : null}
               {data.createdProductIds.length > 0 ? (
                 <Form method="post">
                   <input type="hidden" name="intent" value="undo" />
                   <s-button type="submit" tone="critical">
-                    Undo: delete {data.createdProductIds.length} product(s) created by this import
+                    {t("review.undoButton", { count: data.createdProductIds.length })}
                   </s-button>
                 </Form>
               ) : null}
               <s-button href={`/app/imports/${data.importId}/errors`}>
-                Download error report (CSV)
+                {t("review.downloadReport")}
               </s-button>
-              <s-button href={`/app/suppliers/${data.supplierId}`}>Supplier settings</s-button>
-              <s-button href="/app/imports">Import history</s-button>
+              <s-button href={`/app/suppliers/${data.supplierId}`}>
+                {t("review.supplierSettings")}
+              </s-button>
+              <s-button href="/app/imports">{t("review.importHistory")}</s-button>
             </s-stack>
           </s-banner>
         ) : null}
         {data.status === "failed" ? (
-          <s-banner heading="Import failed" tone="critical">
-            <s-paragraph>
-              Nothing was saved to Shopify. Fix the file or field map, then try again.
-            </s-paragraph>
+          <s-banner heading={t("review.failedTitle")} tone="critical">
+            <s-paragraph>{t("review.failedBody")}</s-paragraph>
             <s-stack direction="inline" gap="base">
-              <s-button href={`/app/import?supplier=${data.supplierId}`}>Upload a new file</s-button>
-              <s-button href="/app/imports">Import history</s-button>
+              <s-button href={`/app/import?supplier=${data.supplierId}`}>
+                {t("review.uploadNew")}
+              </s-button>
+              <s-button href="/app/imports">{t("review.importHistory")}</s-button>
             </s-stack>
           </s-banner>
         ) : null}
         {flags.length > 0 && isPreview ? (
-          <s-banner heading={`Safety checks flagged ${flags.length} change(s)`} tone="warning">
+          <s-banner
+            heading={t("review.safetyTitle", { count: flags.length })}
+            tone="warning"
+          >
             {flags.slice(0, 10).map((flag, index) => (
               <s-paragraph key={`${flag}-${index}`}>{flag}</s-paragraph>
             ))}
             {flags.length > 10 ? (
-              <s-paragraph>…and {flags.length - 10} more. Check the product preview below.</s-paragraph>
+              <s-paragraph>{t("review.safetyMore", { count: flags.length - 10 })}</s-paragraph>
             ) : null}
-            <s-paragraph>
-              Tick “I reviewed these price and stock changes” below to continue, or fix the feed.
-            </s-paragraph>
+            <s-paragraph>{t("review.safetyHint")}</s-paragraph>
           </s-banner>
         ) : null}
         {isPreview && data.warnings.length > 0 ? (
-          <s-banner heading="Warnings" tone="warning">
+          <s-banner heading={t("review.warningsTitle")} tone="warning">
             {data.warnings.map((warning, index) => (
               <s-paragraph key={`${warning}-${index}`}>{warning}</s-paragraph>
             ))}
             {data.warningCount > data.warnings.length ? (
-              <s-paragraph>…and {data.warningCount - data.warnings.length} more.</s-paragraph>
+              <s-paragraph>
+                {t("review.more", { count: data.warningCount - data.warnings.length })}
+              </s-paragraph>
             ) : null}
           </s-banner>
         ) : null}
         {data.errors.length > 0 ? (
-          <s-banner heading="Rows that need a closer look" tone="warning">
+          <s-banner heading={t("review.rowsTitle")} tone="warning">
             {data.errors.map((error, index) => (
               <s-paragraph key={`${error}-${index}`}>{error}</s-paragraph>
             ))}
             {data.errorCount > data.errors.length ? (
-              <s-paragraph>…and {data.errorCount - data.errors.length} more.</s-paragraph>
+              <s-paragraph>
+                {t("review.more", { count: data.errorCount - data.errors.length })}
+              </s-paragraph>
             ) : null}
           </s-banner>
         ) : null}
         {!isPreview && data.warnings.length > 0 && !finished ? (
-          <s-banner heading="Warnings" tone="warning">
+          <s-banner heading={t("review.warningsTitle")} tone="warning">
             {data.warnings.map((warning, index) => (
               <s-paragraph key={`${warning}-${index}`}>{warning}</s-paragraph>
             ))}
@@ -369,22 +402,25 @@ export default function ImportReview() {
       {isPreview && data.model ? (
         <Form method="post">
           <input type="hidden" name="intent" value="import" />
-          <s-section heading="Field map">
+          <s-section heading={t("review.fieldMapTitle")}>
             <s-paragraph>
-              {data.counts.create} new · {data.counts.update} updates · {data.counts.unchanged}{" "}
-              unchanged · {data.counts.skip} skipped by policy. Columns map onto the product model,
-              including descriptions, tags, product type, and multiple image URLs.
+              {t("review.fieldMapBody", {
+                create: data.counts.create,
+                update: data.counts.update,
+                unchanged: data.counts.unchanged,
+                skip: data.counts.skip,
+              })}
             </s-paragraph>
             <FieldMapFields
               sourceKeys={data.sourceKeys}
               fieldMap={data.fieldMap}
               model={data.model}
             />
-            <button type="submit" name="intent" value="preview">
-              Refresh preview
+            <button type="submit" name="intent" value="preview" className="ss-preview-button">
+              {t("review.refreshPreview")}
             </button>
           </s-section>
-          <s-section heading="Products">
+          <s-section heading={t("review.productsTitle")}>
             {data._previewForTable ? (
               <PreviewTable
                 products={data._previewForTable.products}
@@ -394,26 +430,20 @@ export default function ImportReview() {
             {flags.length > 0 ? (
               <s-checkbox
                 name="overrideSafety"
-                label={`I reviewed these ${flags.length} price/stock change(s) and want to sync anyway`}
+                label={t("review.overrideSafety", { count: flags.length })}
                 value="on"
               />
             ) : null}
             <s-button type="submit" variant="primary">
-              Import into database and Shopify
+              {t("review.importButton")}
             </s-button>
           </s-section>
         </Form>
       ) : !isPreview && !finished && data.status !== "processing" && data.status !== "failed" ? (
-        <s-paragraph>Finish setup before confirming this import.</s-paragraph>
+        <s-paragraph>{t("review.previewEmpty")}</s-paragraph>
       ) : null}
     </s-page>
   );
-}
-
-function syncModeLabel(mode: string) {
-  if (mode === "price_inventory") return "Prices & stock only";
-  if (mode === "create_only") return "Create-only";
-  return "Full sync";
 }
 
 export const headers: HeadersFunction = (headersArgs) => {

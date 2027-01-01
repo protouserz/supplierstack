@@ -29,54 +29,9 @@ import {
   getOrCreateProfile,
   saveWizardStep,
 } from "../models/shop-profile.server";
-
-const STEP_COPY: Record<WizardStep, { label: string; title: string; body: string }> = {
-  category: {
-    label: "Category",
-    title: "What are you selling?",
-    body: "We use this to choose the variant options and extra fields for your catalog.",
-  },
-  variants: {
-    label: "Variants",
-    title: "How do items vary?",
-    body: "Turn off any option that does not apply. Rows that share a style become one product.",
-  },
-  identifier: {
-    label: "Match key",
-    title: "How should we match products?",
-    body: "A later import updates the same Shopify product when this identifier matches.",
-  },
-  price: {
-    label: "Price",
-    title: "Which price should Shopify use?",
-    body: "Cost plus markup needs a cost column. The markup starts at 25%.",
-  },
-  supplier: {
-    label: "Supplier",
-    title: "Who is the first supplier?",
-    body: "We start with common suppliers for this category. Choose Other to enter a different name.",
-  },
-  file: {
-    label: "Catalog file",
-    title: "What catalog files will you upload?",
-    body: "SupplierStack reads CSV, XML, X12 832 price catalogs, and X12 846 inventory advice — and can auto-detect the format.",
-  },
-  inventory: {
-    label: "Inventory",
-    title: "Should we import quantities?",
-    body: "Quantities are written to your primary Shopify location when the file includes them.",
-  },
-  status: {
-    label: "Status",
-    title: "How should new products be created?",
-    body: "Drafts stay hidden on the storefront until you publish them in Shopify.",
-  },
-  review: {
-    label: "Review",
-    title: "Review the product model",
-    body: "The next import maps supplier rows onto this model and creates Shopify products.",
-  },
-};
+import { useI18n } from "../i18n/I18nProvider";
+import { attrLabel } from "../i18n/labels";
+import type { MessageKey } from "../i18n/en";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -109,6 +64,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     identifier: profile.identifier,
     priceSource: profile.priceSource,
     markupPercent: profile.markupPercent,
+    priceEnding: profile.priceEnding,
+    inventoryBuffer: profile.inventoryBuffer,
     supplierName: profile.supplierName,
     supplierOptions: [...suppliersForCategory(category)],
     supplierChoice: supplierChoice.choice,
@@ -117,6 +74,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     inventoryMode: profile.inventoryMode,
     shopifyStatus: profile.shopifyStatus,
     presetAxes: category ? CATEGORY_PRESETS[category].axes : [],
+    presetMetafields: category ? CATEGORY_PRESETS[category].metafields : [],
     model,
   };
 };
@@ -142,61 +100,83 @@ export default function Setup() {
   const fetcher = useFetcher<typeof action>();
   const [step, setStep] = useState<WizardStep>(data.step);
   const [appliedResult, setAppliedResult] = useState<typeof fetcher.data>();
+  const { t } = useI18n();
   if (fetcher.data && fetcher.data !== appliedResult) {
     setAppliedResult(fetcher.data);
     if (fetcher.data.next) setStep(fetcher.data.next);
   }
 
-  const copy = STEP_COPY[step];
+  const label = t(`setup.step.${step}.label` as MessageKey);
+  const title = t(`setup.step.${step}.title` as MessageKey);
+  const body = t(`setup.step.${step}.body` as MessageKey);
   const currentIndex = stepIndex(step);
   const previous = currentIndex > 0 ? WIZARD_STEPS[currentIndex - 1] : null;
   const saving = fetcher.state !== "idle";
-
   const done = Boolean(fetcher.data?.done);
 
   return (
-    <s-page heading="Set up your catalog">
+    <s-page heading={t("setup.heading")}>
       {fetcher.data?.error ? (
-        <s-banner heading="Check this step" tone="critical">
+        <s-banner heading={t("setup.checkStep")} tone="critical">
           <s-paragraph>{fetcher.data.error}</s-paragraph>
         </s-banner>
       ) : done ? (
-        <s-banner heading="Product model saved" tone="success">
-          <s-paragraph>
-            Import a supplier catalog next. The field map uses this model.
-          </s-paragraph>
+        <s-banner heading={t("setup.savedBanner.title")} tone="success">
+          <s-paragraph>{t("setup.savedBanner.body")}</s-paragraph>
         </s-banner>
       ) : (
-        <s-banner heading="We save each answer" tone="info">
-          <s-paragraph>
-            Start now and import when you are ready. After the last question, this model is ready for a supplier catalog.
-          </s-paragraph>
+        <s-banner heading={t("setup.infoBanner.title")} tone="info">
+          <s-paragraph>{t("setup.infoBanner.body")}</s-paragraph>
         </s-banner>
       )}
       <s-section>
+        <div className="ss-stepper">
+          {WIZARD_STEPS.map((entry) => (
+            <span
+              key={entry}
+              className={`ss-step-dot ${
+                entry === step
+                  ? "ss-step-dot-active"
+                  : stepIndex(entry) < currentIndex
+                    ? "ss-step-dot-done"
+                    : ""
+              }`}
+            >
+              {t(`setup.step.${entry}.label` as MessageKey)}
+            </span>
+          ))}
+        </div>
         <s-stack direction="block" gap="base">
           <s-text type="strong" tone="info">
-            {`Step ${currentIndex + 1} of ${data.stepCount} · ${copy.label}`}
+            {t("setup.progress", {
+              current: currentIndex + 1,
+              total: data.stepCount,
+              label,
+            })}
           </s-text>
-          <s-heading>Set up your catalog</s-heading>
           <s-paragraph color="subdued">
-            {data.stepCount} quick questions. Answer one at a time.
+            {t("setup.quickQuestions", { count: data.stepCount })}
           </s-paragraph>
           {done ? (
             <s-stack direction="block" gap="base">
-              <s-heading>Your catalog model is ready</s-heading>
-              <s-paragraph>
-                Import a supplier file next. Products are saved in the app and created in Shopify.
-              </s-paragraph>
-              <s-button variant="primary" href="/app/import">
-                Import catalog
-              </s-button>
+              <s-heading>{t("setup.done.title")}</s-heading>
+              <s-paragraph>{t("setup.done.body")}</s-paragraph>
+              <s-stack direction="inline" gap="base">
+                <s-button variant="primary" href="/app/import">
+                  {t("setup.importCatalog")}
+                </s-button>
+                {data.category ? (
+                  <s-button href={`/templates/${data.category}`}>
+                    {t("setup.template")}
+                  </s-button>
+                ) : null}
+              </s-stack>
             </s-stack>
           ) : (
             <s-stack direction="block" gap="base">
-              <s-heading>{copy.title}</s-heading>
-              <s-paragraph color="subdued">{copy.body}</s-paragraph>
-              <fetcher.Form method="post">
+              <s-heading>{title}</s-heading>
+              <s-paragraph color="subdued">{body}</s-paragraph>
+              <fetcher.Form method="post" key={step}>
                 <input type="hidden" name="step" value={step} />
                 <s-stack direction="block" gap="base">
                   <StepFields data={data} step={step} />
@@ -208,11 +188,15 @@ export default function Setup() {
                         disabled={saving}
                         onClick={() => setStep(previous)}
                       >
-                        Back
+                        {t("common.back")}
                       </s-button>
                     ) : null}
-                    <s-button type="submit" variant="primary" {...(saving ? { loading: true } : {})}>
-                      {step === "review" ? "Finish setup" : "Continue"}
+                    <s-button
+                      type="submit"
+                      variant="primary"
+                      {...(saving ? { loading: true } : {})}
+                    >
+                      {step === "review" ? t("common.finish") : t("common.continue")}
                     </s-button>
                   </s-stack>
                 </s-stack>
@@ -230,16 +214,17 @@ function SupplierFields({
 }: {
   data: ReturnType<typeof useLoaderData<typeof loader>>;
 }) {
+  const { t } = useI18n();
   const [choice, setChoice] = useState(data.supplierChoice);
   const [customName, setCustomName] = useState(data.supplierCustomName);
 
   return (
     <s-stack direction="block" gap="base">
       <s-select
-        label="Supplier"
+        label={t("setup.supplier")}
         name="supplierChoice"
         value={choice}
-        details="Common suppliers for this category. Choose Other to enter a different name."
+        details={t("setup.supplierHint")}
         onChange={(event) => setChoice(event.currentTarget.value)}
         onInput={(event) => setChoice(event.currentTarget.value)}
       >
@@ -248,11 +233,11 @@ function SupplierFields({
             {name}
           </s-option>
         ))}
-        <s-option value={OTHER_SUPPLIER}>Other</s-option>
+        <s-option value={OTHER_SUPPLIER}>{t("common.other")}</s-option>
       </s-select>
       {choice === OTHER_SUPPLIER ? (
         <s-text-field
-          label="Supplier name"
+          label={t("setup.supplierName")}
           name="supplierName"
           value={customName}
           onChange={(event) => setCustomName(event.currentTarget.value)}
@@ -270,15 +255,38 @@ function StepFields({
   data: ReturnType<typeof useLoaderData<typeof loader>>;
   step: WizardStep;
 }) {
+  const { t, messages } = useI18n();
+
   if (step === "category") {
     return (
-      <s-select label="Category" name="category" value={data.category || "pet"}>
+      <div className="ss-cat-grid">
         {Object.entries(CATEGORY_PRESETS).map(([value, preset]) => (
-          <s-option key={value} value={value}>
-            {preset.label}
-          </s-option>
+          <label key={value} className="ss-cat-card">
+            <input
+              type="radio"
+              name="category"
+              value={value}
+              defaultChecked={(data.category || "pet") === value}
+            />
+            <span className="ss-cat-card-body">
+              <strong>{t(`category.${value}` as MessageKey)}</strong>
+              <span>{t(`category.${value}.desc` as MessageKey)}</span>
+              <span className="ss-pills">
+                {preset.axes.map((axis) => (
+                  <span key={axis.key} className="ss-pill">
+                    {attrLabel(messages, axis.key, axis.label)}
+                  </span>
+                ))}
+                {preset.metafields.slice(0, 3).map((metafield) => (
+                  <span key={metafield.key} className="ss-pill ss-pill-subtle">
+                    {attrLabel(messages, metafield.key, metafield.name)}
+                  </span>
+                ))}
+              </span>
+            </span>
+          </label>
         ))}
-      </s-select>
+      </div>
     );
   }
 
@@ -286,34 +294,36 @@ function StepFields({
     if (data.category === "general") {
       return (
         <s-text-field
-          label="Custom variant axis"
+          label={t("setup.customAxis")}
           name="customAxis"
           value={data.customAxis}
-          details="Leave blank if each row is its own product. Example: Scent"
+          details={t("setup.customAxisHint")}
         />
       );
     }
     return (
-      <s-stack direction="block" gap="base">
+      <div className="ss-checkbox-grid" key={data.category || "preset"}>
         {data.presetAxes.map((axis) => (
-          <s-checkbox
-            key={axis.key}
-            label={axis.label}
-            name="axes"
-            value={axis.key}
-            {...(data.enabledAxes.includes(axis.key) ? { checked: true } : {})}
-          />
+          <label key={axis.key} className="ss-checkbox-card">
+            <input
+              type="checkbox"
+              name="axes"
+              value={axis.key}
+              defaultChecked={data.enabledAxes.includes(axis.key)}
+            />
+            {attrLabel(messages, axis.key, axis.label)}
+          </label>
         ))}
-      </s-stack>
+      </div>
     );
   }
 
   if (step === "identifier") {
     return (
-      <s-select label="Match key" name="identifier" value={data.identifier || "gtin"}>
-        <s-option value="gtin">GTIN / UPC</s-option>
-        <s-option value="sku">Supplier SKU</s-option>
-        <s-option value="both">GTIN, then supplier SKU</s-option>
+      <s-select label={t("setup.matchKey")} name="identifier" value={data.identifier || "gtin"}>
+        <s-option value="gtin">{t("setup.match.gtin")}</s-option>
+        <s-option value="sku">{t("setup.match.sku")}</s-option>
+        <s-option value="both">{t("setup.match.both")}</s-option>
       </s-select>
     );
   }
@@ -321,21 +331,36 @@ function StepFields({
   if (step === "price") {
     return (
       <s-stack direction="block" gap="base">
-        <s-select label="Selling price" name="priceSource" value={data.priceSource || "retail"}>
-          <s-option value="retail">Catalog retail</s-option>
-          <s-option value="cost_plus">Cost plus markup</s-option>
-          <s-option value="map">MAP, then retail</s-option>
+        <s-select
+          label={t("setup.priceSource")}
+          name="priceSource"
+          value={data.priceSource || "retail"}
+        >
+          <s-option value="retail">{t("setup.price.retail")}</s-option>
+          <s-option value="cost_plus">{t("setup.price.costPlus")}</s-option>
+          <s-option value="map">{t("setup.price.map")}</s-option>
         </s-select>
         <s-text-field
-          label="Markup percent"
+          label={t("setup.markup")}
           name="markupPercent"
           value={
             data.markupPercent == null
               ? String(DEFAULT_MARKUP_PERCENT)
               : String(data.markupPercent)
           }
-          details="Used when the selling price is cost plus markup. Defaults to 25%."
+          details={t("setup.markupHint")}
         />
+        <s-select
+          label={t("setup.priceEnding")}
+          name="priceEnding"
+          value={data.priceEnding || "none"}
+          details={t("setup.priceEndingHint")}
+        >
+          <s-option value="none">{t("setup.ending.none")}</s-option>
+          <s-option value="99">{t("setup.ending.99")}</s-option>
+          <s-option value="95">{t("setup.ending.95")}</s-option>
+          <s-option value="whole">{t("setup.ending.whole")}</s-option>
+        </s-select>
       </s-stack>
     );
   }
@@ -351,67 +376,98 @@ function StepFields({
 
   if (step === "file") {
     return (
-      <s-select label="Catalog file" name="fileType" value={data.fileType || "either"}>
-        <s-option value="either">Auto-detect (CSV, XML, 832, 846)</s-option>
-        <s-option value="csv">CSV</s-option>
-        <s-option value="xml">XML</s-option>
-        <s-option value="edi832">X12 832 price catalog</s-option>
-        <s-option value="edi846">X12 846 inventory advice</s-option>
+      <s-select label={t("setup.fileType")} name="fileType" value={data.fileType || "either"}>
+        <s-option value="either">{t("setup.file.auto")}</s-option>
+        <s-option value="csv">{t("setup.file.csv")}</s-option>
+        <s-option value="xml">{t("setup.file.xml")}</s-option>
+        <s-option value="json">{t("setup.file.json")}</s-option>
+        <s-option value="edi832">{t("setup.file.edi832")}</s-option>
+        <s-option value="edi846">{t("setup.file.edi846")}</s-option>
       </s-select>
     );
   }
 
   if (step === "inventory") {
     return (
-      <s-select
-        label="Inventory"
-        name="inventoryMode"
-        value={data.inventoryMode || "catalog_only"}
-      >
-        <s-option value="import">Import quantity when the file has it</s-option>
-        <s-option value="catalog_only">Catalog only</s-option>
-      </s-select>
+      <s-stack direction="block" gap="base">
+        <s-select
+          label={t("setup.inventory")}
+          name="inventoryMode"
+          value={data.inventoryMode || "catalog_only"}
+        >
+          <s-option value="import">{t("setup.inventory.import")}</s-option>
+          <s-option value="catalog_only">{t("setup.inventory.catalogOnly")}</s-option>
+        </s-select>
+        <s-text-field
+          label={t("setup.inventoryBuffer")}
+          name="inventoryBuffer"
+          value={String(data.inventoryBuffer ?? 0)}
+          details={t("setup.inventoryBufferHint")}
+        />
+      </s-stack>
     );
   }
 
   if (step === "status") {
     return (
       <s-select
-        label="Shopify status"
+        label={t("setup.status")}
         name="shopifyStatus"
         value={data.shopifyStatus || "draft"}
       >
-        <s-option value="draft">Create as draft</s-option>
-        <s-option value="active">Create as active</s-option>
+        <s-option value="draft">{t("setup.status.draft")}</s-option>
+        <s-option value="active">{t("setup.status.active")}</s-option>
       </s-select>
     );
   }
 
   return (
-    <s-stack direction="block" gap="base">
+    <div className="ss-stack">
       {data.model ? (
-        <>
-          <s-paragraph>
-            Category: {CATEGORY_PRESETS[data.model.category].label}
-          </s-paragraph>
-          <s-paragraph>
-            Variant axes:{" "}
-            {data.model.axes.length > 0
-              ? data.model.axes.map((axis) => axis.label).join(", ")
-              : "None"}
-          </s-paragraph>
-          <s-paragraph>Required: {data.model.requiredFields.join(", ")}</s-paragraph>
-          <s-paragraph>
-            Metafields:{" "}
-            {data.model.metafields.length > 0
-              ? data.model.metafields.map((field) => field.name).join(", ")
-              : "None"}
-          </s-paragraph>
-        </>
+        <div className="ss-card">
+          <p className="ss-card-title">
+            <span className={`ss-pill ss-pill-${data.model.category}`}>
+              {t(`category.${data.model.category}` as MessageKey)}
+            </span>
+          </p>
+          <p className="ss-card-text">
+            {t("setup.review.axes", {
+              value:
+                data.model.axes.length > 0
+                  ? data.model.axes
+                      .map((axis) => attrLabel(messages, axis.key, axis.label))
+                      .join(", ")
+                  : t("common.none"),
+            })}
+          </p>
+          <p className="ss-card-text">
+            {t("setup.review.required", {
+              value: data.model.requiredFields.join(", "),
+            })}
+          </p>
+          <p className="ss-card-text">
+            {t("setup.review.metafields", {
+              value:
+                data.model.metafields.length > 0
+                  ? data.model.metafields
+                      .map((field) => attrLabel(messages, field.key, field.name))
+                      .join(", ")
+                  : t("common.none"),
+            })}
+          </p>
+          <div className="ss-inline-actions">
+            <a className="ss-link-button" href={`/templates/${data.model.category}`}>
+              {t("setup.template")}
+            </a>
+            <a className="ss-link-button ss-link-button-light" href="/app/import">
+              {t("setup.importCatalog")}
+            </a>
+          </div>
+        </div>
       ) : (
-        <s-paragraph>Answer the earlier questions to preview the model.</s-paragraph>
+        <s-paragraph>{t("setup.review.hint")}</s-paragraph>
       )}
-    </s-stack>
+    </div>
   );
 }
 

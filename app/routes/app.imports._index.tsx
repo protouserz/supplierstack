@@ -5,6 +5,7 @@ import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { formatLabel } from "../models/catalog-import.server";
 import { asStringArray } from "../models/catalog.types";
+import { useI18n } from "../i18n/I18nProvider";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -51,35 +52,44 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
 export default function ImportHistory() {
   const data = useLoaderData<typeof loader>();
+  const { t } = useI18n();
 
   return (
-    <s-page heading="Import history">
+    <s-page heading={t("history.heading")}>
       <s-button slot="primary-action" href="/app/import" variant="primary">
-        New import
+        {t("history.newImport")}
       </s-button>
 
       {data.autoSuppliers.length > 0 ? (
-        <s-section heading="Scheduled feeds">
-          {data.autoSuppliers.map((supplier) => (
-            <s-paragraph key={supplier.id}>
-              <s-link href={`/app/suppliers/${supplier.id}`}>{supplier.name}</s-link>
-              {" · "}
-              {supplier.lastAutoSyncAt
-                ? `Last run ${new Date(supplier.lastAutoSyncAt).toLocaleString()}`
-                : "Waiting for first scheduled run"}
-              {supplier.lastFeedError ? ` · ${supplier.lastFeedError}` : ""}
-            </s-paragraph>
-          ))}
-          <s-paragraph color="subdued">
-            Scheduled pulls run through POST /jobs/sync-feeds with the CRON_SECRET bearer token.
-            Feeds that trip safety checks pause here for manual review.
-          </s-paragraph>
+        <s-section heading={t("history.scheduled")}>
+          <div className="ss-grid">
+            {data.autoSuppliers.map((supplier) => (
+              <a
+                key={supplier.id}
+                className="ss-card ss-card-link"
+                href={`/app/suppliers/${supplier.id}`}
+              >
+                <h3 className="ss-card-title">{supplier.name}</h3>
+                <p className="ss-card-text">
+                  {supplier.lastAutoSyncAt
+                    ? t("history.lastRun", {
+                        time: new Date(supplier.lastAutoSyncAt).toLocaleString(),
+                      })
+                    : t("history.waiting")}
+                </p>
+                {supplier.lastFeedError ? (
+                  <s-text tone="critical">{supplier.lastFeedError}</s-text>
+                ) : null}
+              </a>
+            ))}
+          </div>
+          <s-paragraph color="subdued">{t("history.scheduleNote")}</s-paragraph>
         </s-section>
       ) : null}
 
-      <s-section heading="Recent imports">
+      <s-section heading={t("history.recent")}>
         {data.imports.length === 0 ? (
-          <s-paragraph>No catalogs imported yet.</s-paragraph>
+          <s-paragraph>{t("history.empty")}</s-paragraph>
         ) : (
           <s-stack direction="block" gap="base">
             {data.imports.map((entry) => (
@@ -90,31 +100,42 @@ export default function ImportHistory() {
                 borderRadius="base"
                 background="subdued"
               >
-                <s-paragraph>
+                <div className="ss-inline-actions">
                   <s-link href={`/app/import/${entry.id}`}>{entry.fileName}</s-link>
-                  {" · "}
-                  {entry.supplierName}
-                  {" · "}
-                  {entry.format}
-                  {" · "}
-                  {entry.source === "url" ? "Feed URL" : "Upload"}
-                </s-paragraph>
+                  <span className="ss-pill">{entry.supplierName}</span>
+                  <span className="ss-pill ss-pill-subtle">{entry.format}</span>
+                  <span className="ss-pill ss-pill-subtle">
+                    {entry.source === "url" ? t("history.feedUrl") : t("history.upload")}
+                  </span>
+                </div>
                 <s-paragraph>
-                  {statusLabel(entry.status, entry.undoneAt)}
+                  {statusLabel(entry.status, entry.undoneAt, t)}
                   {" · "}
                   {entry.createdAt ? new Date(entry.createdAt).toLocaleString() : ""}
-                  {entry.productCount > 0 ? ` · ${entry.productCount} products` : ""}
-                  {entry.createdCount > 0 ? ` · ${entry.createdCount} created` : ""}
-                  {entry.updatedCount > 0 ? ` · ${entry.updatedCount} updated` : ""}
-                  {entry.errorCount > 0 ? ` · ${entry.errorCount} errors` : ""}
-                  {entry.safetyFlagCount > 0 ? ` · ${entry.safetyFlagCount} safety flags` : ""}
+                  {entry.productCount > 0
+                    ? ` · ${t("common.productsCount", { count: entry.productCount })}`
+                    : ""}
+                  {entry.createdCount > 0
+                    ? ` · ${t("history.created", { count: entry.createdCount })}`
+                    : ""}
+                  {entry.updatedCount > 0
+                    ? ` · ${t("history.updated", { count: entry.updatedCount })}`
+                    : ""}
+                  {entry.errorCount > 0
+                    ? ` · ${t("history.errors", { count: entry.errorCount })}`
+                    : ""}
+                  {entry.safetyFlagCount > 0
+                    ? ` · ${t("history.safetyFlags", { count: entry.safetyFlagCount })}`
+                    : ""}
                 </s-paragraph>
                 {entry.firstError ? (
                   <s-text tone="critical">{entry.firstError}</s-text>
                 ) : null}
                 {entry.errorCount > 0 || entry.safetyFlagCount > 0 || entry.firstError ? (
                   <s-paragraph>
-                    <s-link href={`/app/imports/${entry.id}/errors`}>Download error report (CSV)</s-link>
+                    <s-link href={`/app/imports/${entry.id}/errors`}>
+                      {t("review.downloadReport")}
+                    </s-link>
                   </s-paragraph>
                 ) : null}
               </s-box>
@@ -126,12 +147,16 @@ export default function ImportHistory() {
   );
 }
 
-function statusLabel(status: string, undoneAt: string | null) {
-  if (undoneAt) return "Undone";
-  if (status === "preview") return "Needs review";
-  if (status === "processing") return "Syncing";
-  if (status === "imported") return "Completed";
-  if (status === "failed") return "Failed";
+function statusLabel(
+  status: string,
+  undoneAt: string | null,
+  t: ReturnType<typeof useI18n>["t"],
+) {
+  if (undoneAt) return t("history.undone");
+  if (status === "preview") return t("history.needsReview");
+  if (status === "processing") return t("history.syncing");
+  if (status === "imported") return t("history.completed");
+  if (status === "failed") return t("history.failed");
   return status;
 }
 

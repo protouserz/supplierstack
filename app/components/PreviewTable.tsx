@@ -1,5 +1,6 @@
 import type { ProductDraft } from "../models/catalog.types";
 import type { DiffAction, ProductDiff } from "../models/import-diff";
+import { useI18n } from "../i18n/I18nProvider";
 
 export function PreviewTable({
   products,
@@ -8,9 +9,10 @@ export function PreviewTable({
   products: ProductDraft[];
   diffs?: ProductDiff[];
 }) {
+  const { t } = useI18n();
   const rows = products.slice(0, 25);
   if (rows.length === 0) {
-    return <s-paragraph>No products matched this map yet.</s-paragraph>;
+    return <s-paragraph>{t("preview.noProducts")}</s-paragraph>;
   }
 
   return (
@@ -31,11 +33,11 @@ export function PreviewTable({
             </s-stack>
             <s-paragraph>
               {product.vendor ? `${product.vendor} · ` : ""}
-              {product.variants.length} variant{product.variants.length === 1 ? "" : "s"}
+              {t("review.variantsCount", { count: product.variants.length })}
               {product.imageUrls && product.imageUrls.length > 0
-                ? ` · ${product.imageUrls.length} image${product.imageUrls.length === 1 ? "" : "s"}`
+                ? ` · ${t("review.imagesCount", { count: product.imageUrls.length })}`
                 : ""}
-              {product.descriptionHtml ? " · description" : ""}
+              {product.descriptionHtml ? ` · ${t("review.descriptionLabel")}` : ""}
             </s-paragraph>
             {product.variants.map((variant) => (
               <s-paragraph key={variant.matchKey}>
@@ -44,7 +46,7 @@ export function PreviewTable({
                   variant.barcode,
                   variant.price,
                   variant.inventoryQuantity != null
-                    ? `stock ${variant.inventoryQuantity}`
+                    ? t("review.stockLabel", { count: variant.inventoryQuantity })
                     : "",
                   Object.values(variant.optionValues).filter(Boolean).join(" / "),
                 ]
@@ -55,7 +57,9 @@ export function PreviewTable({
             {diff && diff.changes.length > 0 ? (
               <s-paragraph color="subdued">
                 {diff.changes.slice(0, 4).join(" · ")}
-                {diff.changes.length > 4 ? ` · +${diff.changes.length - 4} more` : ""}
+                {diff.changes.length > 4
+                  ? ` · ${t("review.moreChanges", { count: diff.changes.length - 4 })}`
+                  : ""}
               </s-paragraph>
             ) : null}
             {diff && diff.flags.length > 0 ? (
@@ -69,7 +73,7 @@ export function PreviewTable({
       })}
       {products.length > rows.length ? (
         <s-paragraph>
-          Showing first {rows.length} of {products.length} products. All products are processed on import.
+          {t("preview.more", { shown: rows.length, total: products.length })}
         </s-paragraph>
       ) : null}
     </s-stack>
@@ -77,8 +81,9 @@ export function PreviewTable({
 }
 
 export function ActionLabel({ action }: { action: DiffAction }) {
-  if (action === "create") return <s-text tone="success">New</s-text>;
-  if (action === "update") return <s-text tone="info">Update</s-text>;
-  if (action === "skip") return <s-text tone="neutral">Skipped</s-text>;
-  return <s-text tone="neutral">Unchanged</s-text>;
+  const { t } = useI18n();
+  if (action === "create") return <s-text tone="success">{t("preview.new")}</s-text>;
+  if (action === "update") return <s-text tone="info">{t("preview.update")}</s-text>;
+  if (action === "skip") return <s-text tone="neutral">{t("preview.skip")}</s-text>;
+  return <s-text tone="neutral">{t("preview.unchanged")}</s-text>;
 }

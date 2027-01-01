@@ -9,7 +9,10 @@ import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { supplierFileTypeLabel } from "../models/catalog-import.server";
 import { getOrCreateProfile } from "../models/shop-profile.server";
-import { isFileType } from "../models/catalog.types";
+import { isCategory, isFileType } from "../models/catalog.types";
+import { suppliersForCategory } from "../models/supplier-presets";
+import { useI18n } from "../i18n/I18nProvider";
+import { messagesFor, localeFromRequest, t as translate } from "../i18n/index";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -19,8 +22,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     orderBy: { name: "asc" },
     include: { _count: { select: { products: true } } },
   });
+  const category = isCategory(profile.category) ? profile.category : null;
   return {
     onboardingDone: profile.onboardingDone,
+    suggestions: [...suppliersForCategory(category)],
+    category,
     suppliers: suppliers.map((supplier) => ({
       id: supplier.id,
       name: supplier.name,
@@ -35,15 +41,18 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { session } = await authenticate.admin(request);
+  const locale = localeFromRequest(request);
+  const tr = (key: Parameters<typeof translate>[1]) =>
+    translate(messagesFor(locale), key);
   const form = await request.formData();
   const name = String(form.get("name") || "").trim();
   const fileType = String(form.get("fileType") || "either");
-  if (!name) return { error: "Enter a supplier name." };
-  if (!isFileType(fileType)) return { error: "Choose a file type." };
+  if (!name) return { error: tr("suppliers.enterName") };
+  if (!isFileType(fileType)) return { error: tr("suppliers.chooseFileType") };
   const existing = await prisma.supplier.findUnique({
     where: { shop_name: { shop: session.shop, name } },
   });
-  if (existing) return { error: "A supplier with that name already exists." };
+  if (existing) return { error: tr("suppliers.duplicateName") };
   const supplier = await prisma.supplier.create({
     data: { shop: session.shop, name, fileType },
   });
@@ -53,61 +62,95 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 export default function Suppliers() {
   const data = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
+  const { t } = useI18n();
+  const existingNames = new Set(data.suppliers.map((supplier) => supplier.name.toLowerCase()));
+  const suggestions = data.suggestions.filter(
+    (name) => !existingNames.has(name.toLowerCase()),
+  );
 
   return (
-    <s-page heading="Suppliers">
+    <s-page heading={t("suppliers.heading")}>
       {!data.onboardingDone ? (
-        <s-banner heading="Finish setup first" tone="info">
-          <s-paragraph>
-            The setup questions create the product model these suppliers import into.
-          </s-paragraph>
-          <s-link href="/app/setup">Continue setup</s-link>
+        <s-banner heading={t("suppliers.finish.title")} tone="info">
+          <s-paragraph>{t("suppliers.finish.body")}</s-paragraph>
+          <s-link href="/app/setup">{t("suppliers.finish.link")}</s-link>
         </s-banner>
       ) : null}
-      <s-section heading="Your suppliers">
+
+      <s-section heading={t("suppliers.your")}>
         {data.suppliers.length === 0 ? (
-          <s-paragraph>No suppliers yet.</s-paragraph>
+          <s-paragraph>{t("suppliers.empty")}</s-paragraph>
         ) : (
-          data.suppliers.map((supplier) => (
-            <s-paragraph key={supplier.id}>
-              <s-link href={`/app/suppliers/${supplier.id}`}>{supplier.name}</s-link>
-              {" · "}
-              {supplier.fileType}
-              {" · "}
-              {supplier.products} product{supplier.products === 1 ? "" : "s"}
-              {" · "}
-              {supplier.syncMode === "price_inventory"
-                ? "Prices & stock only"
-                : supplier.syncMode === "create_only"
-                  ? "Create-only"
-                  : "Full sync"}
-              {supplier.autoSync && supplier.feedUrl ? " · Auto feed" : ""}
-            </s-paragraph>
-          ))
+          <div className="ss-grid">
+            {data.suppliers.map((supplier) => (
+              <a
+                key={supplier.id}
+                className="ss-card ss-card-link"
+                href={`/app/suppliers/${supplier.id}`}
+              >
+                <h3 className="ss-card-title">{supplier.name}</h3>
+                <div className="ss-pills">
+                  <span className="ss-pill ss-pill-subtle">{supplier.fileType}</span>
+                  <span className="ss-pill ss-pill-subtle">
+                    {t("common.productsCount", { count: supplier.products })}
+                  </span>
+                  <span className="ss-pill">
+                    {supplier.syncMode === "price_inventory"
+                      ? t("suppliers.policy.priceInventory")
+                      : supplier.syncMode === "create_only"
+                        ? t("suppliers.policy.createOnly")
+                        : t("suppliers.policy.full")}
+                  </span>
+                  {supplier.autoSync && supplier.feedUrl ? (
+                    <span className="ss-pill ss-pill-medical">{t("suppliers.autoFeed")}</span>
+                  ) : null}
+                </div>
+              </a>
+            ))}
+          </div>
         )}
       </s-section>
-      <s-section heading="Add a supplier">
+
+      <s-section heading={t("suppliers.add")}>
         {actionData?.error ? (
-          <s-banner heading="Could not add supplier" tone="critical">
+          <s-banner heading={t("suppliers.addError")} tone="critical">
             <s-paragraph>{actionData.error}</s-paragraph>
           </s-banner>
         ) : null}
         <Form method="post">
           <s-stack direction="block" gap="base">
-            <s-text-field label="Name" name="name" />
-            <s-select label="Catalog file" name="fileType" value="either">
-              <s-option value="either">Auto-detect (CSV, XML, 832, 846)</s-option>
-              <s-option value="csv">CSV</s-option>
-              <s-option value="xml">XML</s-option>
-              <s-option value="edi832">X12 832</s-option>
-              <s-option value="edi846">X12 846</s-option>
+            <s-text-field label={t("suppliers.name")} name="name" />
+            <s-select label={t("suppliers.fileLabel")} name="fileType" value="either">
+              <s-option value="either">{t("suppliers.auto")}</s-option>
+              <s-option value="csv">{t("suppliers.formatsNote")}</s-option>
+              <s-option value="xml">{t("setup.file.xml")}</s-option>
+              <s-option value="json">{t("setup.file.json")}</s-option>
+              <s-option value="edi832">{t("setup.file.edi832")}</s-option>
+              <s-option value="edi846">{t("setup.file.edi846")}</s-option>
             </s-select>
             <s-button type="submit" variant="primary">
-              Add supplier
+              {t("suppliers.addButton")}
             </s-button>
           </s-stack>
         </Form>
       </s-section>
+
+      {suggestions.length > 0 ? (
+        <s-section heading={t("suppliers.suggestions")}>
+          <s-paragraph color="subdued">{t("suppliers.suggestionsHint")}</s-paragraph>
+          <div className="ss-inline-actions">
+            {suggestions.map((name) => (
+              <Form method="post" key={name}>
+                <input type="hidden" name="name" value={name} />
+                <input type="hidden" name="fileType" value="either" />
+                <button type="submit" className="ss-add-chip-button">
+                  + {name}
+                </button>
+              </Form>
+            ))}
+          </div>
+        </s-section>
+      ) : null}
     </s-page>
   );
 }

@@ -48,6 +48,9 @@ model ShopProfile {
   safetyMinRatio      Float     @default(0.5)
   safetyMaxChange     Float     @default(0.8)
   safetyMaxZeroStock  Float     @default(0.5)
+  // Pricing and stock rules chosen during setup.
+  priceEnding         String    @default("none")
+  inventoryBuffer     Int       @default(0)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
   productModel        ProductModel?

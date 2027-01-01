@@ -1,4 +1,6 @@
+import type { LinksFunction } from "react-router";
 import {
+  data,
   Links,
   Meta,
   Outlet,
@@ -7,6 +9,18 @@ import {
   useLoaderData,
   useRouteError,
 } from "react-router";
+import appStyles from "./styles/app.css?url";
+import { I18nProvider } from "./i18n/I18nProvider";
+import {
+  isRtlLocale,
+  localeCookie,
+  localeFromRequest,
+  messagesFor,
+} from "./i18n/index";
+
+export const links: LinksFunction = () => [
+  { rel: "stylesheet", href: appStyles },
+];
 
 export const loader = ({ request }: { request: Request }) => {
   const url = new URL(request.url);
@@ -15,9 +29,19 @@ export const loader = ({ request }: { request: Request }) => {
     url.pathname.startsWith("/auth") ||
     url.searchParams.has("host") ||
     url.searchParams.get("embedded") === "1";
-  return {
+  const locale = localeFromRequest(request);
+  const payload = {
     apiKey: needsAppBridge ? process.env.SHOPIFY_API_KEY || "" : "",
+    locale,
   };
+  const hasLocaleParam =
+    url.searchParams.has("locale") || url.searchParams.has("lang");
+  if (hasLocaleParam) {
+    return data(payload, {
+      headers: { "Set-Cookie": localeCookie(locale) },
+    });
+  }
+  return payload;
 };
 
 export function ErrorBoundary() {
@@ -45,9 +69,11 @@ export function ErrorBoundary() {
 }
 
 export default function App() {
-  const { apiKey } = useLoaderData<typeof loader>();
+  const { apiKey, locale } = useLoaderData<typeof loader>();
+  const messages = messagesFor(locale);
+  const dir = isRtlLocale(locale) ? "rtl" : "ltr";
   return (
-    <html lang="en">
+    <html lang={locale} dir={dir}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -67,7 +93,9 @@ export default function App() {
         <Links />
       </head>
       <body>
-        <Outlet />
+        <I18nProvider locale={locale} messages={messages}>
+          <Outlet />
+        </I18nProvider>
         <ScrollRestoration />
         <Scripts />
       </body>
