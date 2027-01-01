@@ -10,6 +10,7 @@ Production URLs:
 - Support page: https://supplierstack.jitechnologysolutions.com/support
 - Support email: info@jitechnologysolutions.com
 - Test store: https://supplierstack-dev.myshopify.com (SupplierStack pre-installed)
+- Demo screencast: https://supplierstack.jitechnologysolutions.com/supplierstack-demo.mp4
 
 ## Basic app information
 

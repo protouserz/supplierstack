@@ -7,6 +7,7 @@ Use this document for the Shopify Dev Dashboard / Partner Dashboard submission.
 - Privacy policy: https://supplierstack.jitechnologysolutions.com/privacy
 - Support page: https://supplierstack.jitechnologysolutions.com/support
 - Support email: info@jitechnologysolutions.com
+- Demo screencast: https://supplierstack.jitechnologysolutions.com/supplierstack-demo.mp4
 - Dev Dashboard app: https://dev.shopify.com/dashboard/225145646/apps/429281017857
 - Client ID: `0adff16452c28003f53a95c5807e2adf`
 - Test store: https://supplierstack-dev.myshopify.com (app pre-installed)
