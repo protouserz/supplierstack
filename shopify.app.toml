@@ -2,7 +2,7 @@
 
 name = "SupplierStack"
 client_id = "0adff16452c28003f53a95c5807e2adf"
-application_url = "https://supplierstack.jitechnologysolutions.com"
+application_url = "https://supplierstack.168.119.108.161.sslip.io"
 embedded = true
 
 [access_scopes]
@@ -26,6 +26,9 @@ api_version = "2026-07"
 
 [auth]
 redirect_urls = [
+  "https://supplierstack.168.119.108.161.sslip.io/auth/callback",
+  "https://supplierstack.168.119.108.161.sslip.io/auth/shopify/callback",
+  "https://supplierstack.168.119.108.161.sslip.io/api/auth/callback",
   "https://supplierstack.jitechnologysolutions.com/auth/callback",
   "https://supplierstack.jitechnologysolutions.com/auth/shopify/callback",
   "https://supplierstack.jitechnologysolutions.com/api/auth/callback",
