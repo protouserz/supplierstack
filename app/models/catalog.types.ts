@@ -13,7 +13,7 @@ export type FileType = (typeof FILE_TYPES)[number];
 export const SYNC_MODES = ["full", "price_inventory", "create_only"] as const;
 export type SyncMode = (typeof SYNC_MODES)[number];
 
-export const MISSING_ACTIONS = ["ignore", "draft", "archive"] as const;
+export const MISSING_ACTIONS = ["ignore", "draft", "archive", "zero"] as const;
 export type MissingAction = (typeof MISSING_ACTIONS)[number];
 
 export const INVENTORY_MODES = ["import", "catalog_only"] as const;

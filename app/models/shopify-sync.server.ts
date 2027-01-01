@@ -351,6 +351,7 @@ async function updateVariantPricesAndStock(
     variantIds: Map<string, string>;
     trackInventory: boolean;
     locationId: string | null;
+    inventoryOverride?: number | null;
   },
 ): Promise<{ error?: string; warnings: string[] }> {
   const warnings: string[] = [];
@@ -368,16 +369,16 @@ async function updateVariantPricesAndStock(
       price: variant.price,
       compareAtPrice: variant.compareAtPrice ?? null,
     };
-    if (
-      context.trackInventory &&
-      context.locationId &&
-      variant.inventoryQuantity != null
-    ) {
+    const inventoryQuantity =
+      context.inventoryOverride != null
+        ? context.inventoryOverride
+        : variant.inventoryQuantity;
+    if (context.trackInventory && context.locationId && inventoryQuantity != null) {
       input.inventoryItem = { tracked: true };
       input.inventoryQuantities = [
         {
           locationId: context.locationId,
-          availableQuantity: variant.inventoryQuantity,
+          availableQuantity: inventoryQuantity,
         },
       ];
     }
@@ -739,7 +740,7 @@ export async function applyMissingFromFeed(
           admin,
           product.shopifyProductId,
           product,
-          { variantIds, trackInventory: true, locationId },
+          { variantIds, trackInventory: true, locationId, inventoryOverride: 0 },
         );
         if (result.error) {
           errors.push(`${product.title}: ${result.error}`);
@@ -773,9 +774,22 @@ export async function undoImport(
   const created = await prisma.supplierProduct.findMany({
     where: { shop: input.shop, supplierId: catalogImport.supplierId, createdByImportId: catalogImport.id },
   });
+  const createdInShopify = new Set(readJsonStrings(catalogImport.createdProductIds));
   const errors: string[] = [];
   let deleted = 0;
   for (const product of created) {
+    const isNewInShopify = Boolean(
+      product.shopifyProductId && createdInShopify.has(product.shopifyProductId),
+    );
+    if (product.shopifyProductId && !isNewInShopify) {
+      // This record matched an existing Shopify product (adopted). Never delete
+      // a merchant-owned product or lose its feed tracking on undo.
+      await prisma.supplierProduct.update({
+        where: { id: product.id },
+        data: { createdByImportId: null },
+      });
+      continue;
+    }
     if (product.shopifyProductId) {
       const result = await deleteShopifyProduct(admin, product.shopifyProductId);
       if (result.error) {

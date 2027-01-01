@@ -63,7 +63,9 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
         counts: ImportDiff["counts"];
         flags: string[];
         warnings: string[];
+        warningCount: number;
         errors: string[];
+        errorCount: number;
       }
     | null = null;
   if (catalogImport.status === "preview" && model) {
@@ -76,13 +78,16 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       model,
       supplier: catalogImport.supplier,
     });
+    const allWarnings = [...result.mapped.warnings, ...result.diff.warnings];
     preview = {
       products: result.mapped.products.slice(0, 25),
       diffs: result.diff.diffs.slice(0, 25),
       counts: result.diff.counts,
       flags: result.diff.flags,
-      warnings: [...result.mapped.warnings, ...result.diff.warnings].slice(0, 12),
+      warnings: allWarnings.slice(0, 12),
+      warningCount: allWarnings.length,
       errors: result.mapped.errors.slice(0, 12),
+      errorCount: result.mapped.errors.length,
     };
   }
 
@@ -103,7 +108,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     rowCount: catalogImport.rowCount,
     productCount:
       catalogImport.status === "preview" && preview
-        ? preview.products.length
+        ? preview.counts.total
         : catalogImport.productCount,
     counts: {
       create: preview ? preview.counts.create : catalogImport.createdCount,
@@ -117,9 +122,9 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     safetyFlags: preview ? preview.flags : asStringArray(catalogImport.safetyFlags),
     overrideSafety: catalogImport.overrideSafety,
     warnings: preview ? preview.warnings : storedWarnings.slice(0, 12),
-    warningCount: preview ? preview.warnings.length : storedWarnings.length,
+    warningCount: preview ? preview.warningCount : storedWarnings.length,
     errors: preview ? preview.errors : storedErrors.slice(0, 12),
-    errorCount: preview ? preview.errors.length : storedErrors.length,
+    errorCount: preview ? preview.errorCount : storedErrors.length,
     pendingCount,
     failedCount,
     createdCount: createdIds.length,
