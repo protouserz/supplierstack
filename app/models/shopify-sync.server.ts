@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
   ShopProfile,
   Supplier,
@@ -437,8 +438,11 @@ async function updateVariantPricesAndStock(
       const stock = await adminGraphql(
         admin,
         `#graphql
-          mutation SupplierstackSetQuantities($input: InventorySetQuantitiesInput!) {
-            inventorySetQuantities(input: $input) {
+          mutation SupplierstackSetQuantities(
+            $input: InventorySetQuantitiesInput!
+            $idempotencyKey: String!
+          ) {
+            inventorySetQuantities(input: $input) @idempotent(key: $idempotencyKey) {
               userErrors {
                 field
                 message
@@ -451,6 +455,7 @@ async function updateVariantPricesAndStock(
             reason: "correction",
             quantities,
           },
+          idempotencyKey: randomUUID(),
         },
       );
       const stockMessages = [
