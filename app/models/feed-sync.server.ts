@@ -7,13 +7,14 @@ import {
   modelDefinition,
 } from "./catalog-import.server";
 import { processImportBatch, type AdminGraphql } from "./shopify-sync.server";
+import { validatePublicFeedUrl } from "./url-safety";
 
 export async function fetchSupplierFeed(url: string): Promise<{
   text?: string;
   fileName?: string;
   error?: string;
 }> {
-  let normalized = url.trim();
+  const normalized = url.trim();
   if (!normalized) return { error: "Add a feed URL first." };
   if (!/^https?:\/\//i.test(normalized)) {
     return { error: "Feed URL must start with http:// or https://." };
@@ -23,32 +24,60 @@ export async function fetchSupplierFeed(url: string): Promise<{
     accept: "application/xml,text/xml,text/csv,application/edi-x12,text/plain,*/*;q=0.8",
     "user-agent": "SupplierStack/1.0 (+https://supplierstack.jitechnologysolutions.com)",
   };
-  let fetchUrl = normalized;
+  let currentUrl = normalized;
+  let fileName = `supplier-feed-${new Date().toISOString().slice(0, 10)}.txt`;
   try {
-    const parsed = new URL(normalized);
-    if (parsed.username || parsed.password) {
-      const credentials = `${decodeURIComponent(parsed.username)}:${decodeURIComponent(parsed.password)}`;
+    const initial = new URL(normalized);
+    if (initial.username || initial.password) {
+      const credentials = `${decodeURIComponent(initial.username)}:${decodeURIComponent(initial.password)}`;
       headers.authorization = `Basic ${Buffer.from(credentials).toString("base64")}`;
-      parsed.username = "";
-      parsed.password = "";
-      fetchUrl = parsed.toString();
     }
-    const pathName = parsed.pathname.split("/").filter(Boolean).pop();
-    const fileName = pathName && /\.(csv|xml|edi|txt|x12)$/i.test(pathName)
-      ? decodeURIComponent(pathName)
-      : `supplier-feed-${new Date().toISOString().slice(0, 10)}.txt`;
+    const pathName = initial.pathname.split("/").filter(Boolean).pop();
+    if (pathName && /\.(csv|xml|edi|txt|x12)$/i.test(pathName)) {
+      fileName = decodeURIComponent(pathName);
+    }
 
-    let response: Response;
-    try {
-      response = await fetch(fetchUrl, {
-        headers,
-        redirect: "follow",
-        signal: AbortSignal.timeout(25_000),
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Feed request failed.";
-      return { error: `Could not download the feed: ${message}` };
+    const signal = AbortSignal.timeout(25_000);
+    let response: Response | null = null;
+    for (let hop = 0; hop < 5; hop += 1) {
+      const safe = await validatePublicFeedUrl(currentUrl);
+      if (safe.error || !safe.url) {
+        return { error: safe.error || "Feed URL is not allowed." };
+      }
+      // Never send credentials embedded in the URL or an Authorization header
+      // to a different host after a redirect.
+      const requestUrl = new URL(safe.url.toString());
+      requestUrl.username = "";
+      requestUrl.password = "";
+      const sameOrigin = hop === 0;
+      const requestHeaders = { ...headers };
+      if (!sameOrigin) delete requestHeaders.authorization;
+
+      let attempt: Response;
+      try {
+        attempt = await fetch(requestUrl.toString(), {
+          headers: requestHeaders,
+          redirect: "manual",
+          signal,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Feed request failed.";
+        return { error: `Could not download the feed: ${message}` };
+      }
+      if (attempt.status >= 300 && attempt.status < 400) {
+        const location = attempt.headers.get("location");
+        if (!location) return { error: `Feed URL returned HTTP ${attempt.status} without a redirect target.` };
+        try {
+          currentUrl = new URL(location, requestUrl).toString();
+        } catch {
+          return { error: "Feed URL redirected to an invalid URL." };
+        }
+        continue;
+      }
+      response = attempt;
+      break;
     }
+    if (!response) return { error: "Feed URL redirected too many times." };
     if (!response.ok) {
       return { error: `Feed URL returned HTTP ${response.status}.` };
     }

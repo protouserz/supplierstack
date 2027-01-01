@@ -24,7 +24,8 @@ export default function App() {
         <h1 className={styles.heading}>Sell supplier catalogs in Shopify</h1>
         <p className={styles.text}>
           SupplierStack asks what you sell, builds a product model, and imports
-          an EDI 832 or CSV catalog into your store.
+          supplier catalogs (CSV/TSV, XML, X12 832, and X12 846) into your store
+          with previews, safety checks, and scheduled feed sync.
         </p>
         {showForm && (
           <Form className={styles.form} method="post" action="/auth/login">
@@ -44,12 +45,14 @@ export default function App() {
             identifiers shape the product model.
           </li>
           <li>
-            <strong>Field map</strong>. 832 segments and CSV columns map onto
-            that model before anything is saved.
+            <strong>Field map &amp; preview</strong>. Columns, XML paths, and
+            EDI segments map onto that model before anything is saved, with
+            price-drop and bulk-stock safety flags.
           </li>
           <li>
-            <strong>Shopify drafts</strong>. Confirmed products are stored in
-            the app database and created in Shopify.
+            <strong>Policy-driven sync</strong>. Create or update products in
+            batches, sync prices and stock without overwriting descriptions, or
+            adopt existing products by SKU/GTIN instead of creating duplicates.
           </li>
         </ul>
       </div>

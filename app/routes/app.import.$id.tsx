@@ -248,6 +248,16 @@ export default function ImportReview() {
         {pollError ? (
           <s-banner heading="Sync paused" tone="critical">
             <s-paragraph>{pollError}</s-paragraph>
+            {isProcessing ? (
+              <s-button
+                onClick={() => {
+                  setProcessStopped(false);
+                  fetcher.submit({ intent: "process" }, { method: "post" });
+                }}
+              >
+                Retry syncing
+              </s-button>
+            ) : null}
           </s-banner>
         ) : null}
         {isProcessing ? (
@@ -259,7 +269,8 @@ export default function ImportReview() {
             </s-paragraph>
             <s-paragraph>
               Large catalogs sync a few products per request so the import does not time out or hit
-              Shopify rate limits. Keep this page open until it finishes.
+              Shopify rate limits. Keep this page open until it finishes; scheduled automation also
+              resumes unfinished imports.
             </s-paragraph>
           </s-banner>
         ) : null}
@@ -294,6 +305,9 @@ export default function ImportReview() {
                   </s-button>
                 </Form>
               ) : null}
+              <s-button href={`/app/imports/${data.importId}/errors`}>
+                Download error report (CSV)
+              </s-button>
               <s-button href={`/app/suppliers/${data.supplierId}`}>Supplier settings</s-button>
               <s-button href="/app/imports">Import history</s-button>
             </s-stack>

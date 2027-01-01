@@ -736,6 +736,10 @@ export async function applyMissingFromFeed(
         for (const variant of product.variants) {
           if (variant.shopifyVariantId) variantIds.set(variant.matchKey, variant.shopifyVariantId);
         }
+        const details = await fetchProductDetails(admin, product.shopifyProductId);
+        if (details?.found) {
+          mergeVariantIds(variantIds, product.variants, details.variants);
+        }
         const result = await updateVariantPricesAndStock(
           admin,
           product.shopifyProductId,

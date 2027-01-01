@@ -112,6 +112,11 @@ export default function ImportHistory() {
                 {entry.firstError ? (
                   <s-text tone="critical">{entry.firstError}</s-text>
                 ) : null}
+                {entry.errorCount > 0 || entry.safetyFlagCount > 0 || entry.firstError ? (
+                  <s-paragraph>
+                    <s-link href={`/app/imports/${entry.id}/errors`}>Download error report (CSV)</s-link>
+                  </s-paragraph>
+                ) : null}
               </s-box>
             ))}
           </s-stack>
